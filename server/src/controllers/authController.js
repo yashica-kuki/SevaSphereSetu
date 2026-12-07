@@ -5,9 +5,13 @@ import { hashPassword, comparePassword } from "../utils/password.js";
 import { generateToken } from "../utils/jwt.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
+// COOKIE_SECURE=false lets Docker/LAN setups served over plain http keep their login cookie.
+const cookieSecure = () =>
+  process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production";
+
 const cookieOptions = () => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: cookieSecure(),
   sameSite: "lax",
   path: "/",
   maxAge: 24 * 60 * 60 * 1000,
@@ -249,7 +253,7 @@ export const logout = asyncHandler(async (req, res) => {
 
   res.clearCookie(cookieName, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     sameSite: "lax",
     path: "/",
   });

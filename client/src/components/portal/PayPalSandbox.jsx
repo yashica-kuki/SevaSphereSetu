@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { get, send } from "../../lib/q";
+import api from "../../services/api";
 import { newKey, dateTime } from "../../lib/format";
 import { Section, Notice, Field, inputClass, PageLoader } from "./ui";
 import { StatusBadge } from "../grid/cells";
@@ -20,7 +22,17 @@ const loadSdk = (clientId) =>
 export default function PayPalSandbox() {
   const qc = useQueryClient();
   const cfg = useQuery({ queryKey: ["paypal-config"], queryFn: () => get("/donor/paypal/config") });
-  const history = useQuery({ queryKey: ["paypal-payments"], queryFn: () => get("/donor/paypal/payments") });
+  // Payment history stays hidden until the donor asks for it, then loads one filtered page at a time.
+  const [showHistory, setShowHistory] = useState(false);
+  const [period, setPeriod] = useState("30d");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const history = useQuery({
+    queryKey: ["paypal-payments", period, statusFilter, page],
+    queryFn: () => api.get("/donor/paypal/payments", { params: { period, status: statusFilter, page, limit: 5 } }).then((r) => r.data),
+    enabled: showHistory,
+    placeholderData: keepPreviousData,
+  });
   const [amount, setAmount] = useState("10.00");
   const [status, setStatus] = useState(null); // { tone, text }
   const [sdkError, setSdkError] = useState("");
@@ -48,9 +60,9 @@ export default function PayPalSandbox() {
           onApprove: async (data) => {
             try {
               const r = await send("post", "/donor/paypal/capture-order", { orderId: data.orderID });
-              setStatus({ tone: "success", text: `Payment captured (${r.data.currency} ${r.data.amount}). ₹${r.data.walletCreditedInr} was added to your wallet. Transaction ${r.data.captureId}.` });
-              qc.invalidateQueries({ queryKey: ["donor-wallet"] });
-              qc.invalidateQueries({ queryKey: ["donor-dashboard"] });
+              setStatus(r.pending
+                ? { tone: "warn", text: r.message }
+                : { tone: "success", text: `Sandbox payment captured (${r.data.currency} ${r.data.amount}). Transaction ${r.data.captureId}.` });
             } catch (e) {
               setStatus({ tone: "error", text: `Payment failed: ${e.message}` });
             }
@@ -73,8 +85,8 @@ export default function PayPalSandbox() {
   }, [cfg.data, qc]);
 
   return (
-    <Section title="PayPal Sandbox donation (USD)" description="Pay in US dollars with PayPal Sandbox. The amount is converted and added to your INR wallet.">
-      <Notice tone="sandbox" className="mb-4"><b>Sandbox mode.</b> {cfg.data?.notice ?? "PayPal runs in Sandbox with USD. It is converted at a fixed demo rate and added to your simulated INR wallet."} Use a PayPal sandbox buyer account; no real money moves.</Notice>
+    <Section title="PayPal Sandbox donation (USD)" description="A separate test payment in US dollars.">
+      <Notice tone="sandbox" className="mb-4"><b>Sandbox mode.</b> {cfg.data?.notice ?? "PayPal runs in Sandbox with USD. It is separate from your simulated INR wallet and nothing is converted."} Use a PayPal sandbox buyer account; no real money moves.</Notice>
       {cfg.isLoading && <PageLoader />}
       {cfg.isError && <Notice tone="error">{cfg.error.message}</Notice>}
       {cfg.data && !cfg.data.configured && (
@@ -90,11 +102,78 @@ export default function PayPalSandbox() {
           <div>{status && <Notice tone={status.tone}>{status.text}</Notice>}</div>
         </div>
       )}
-      {history.data?.length > 0 && (
-        <div className="mt-6"><p className="mb-2 text-sm font-semibold text-charcoal">Your sandbox payments</p>
-          <ul className="divide-y divide-border rounded-xl border border-border">{history.data.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{p.currency} {p.amount} · <span className="text-[#829087]">{p.orderId}</span></span><span className="flex items-center gap-3"><span className="text-xs text-[#98A19B]">{dateTime(p.createdAt)}</span><StatusBadge value={p.status} /></span></li>))}</ul></div>
-      )}
+      <div className="mt-6 border-t border-border pt-4">
+        <button
+          type="button"
+          onClick={() => setShowHistory((v) => !v)}
+          aria-expanded={showHistory}
+          className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-forest hover:bg-ivory"
+        >
+          {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {showHistory ? "Hide sandbox payments" : "Show sandbox payments"}
+        </button>
+
+        {showHistory && (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Time period">
+                {[["7d", "Last 7 days"], ["30d", "Last 30 days"], ["90d", "Last 3 months"], ["all", "All time"]].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => { setPeriod(id); setPage(1); }}
+                    aria-pressed={period === id}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${period === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                className={`${inputClass} !w-auto`}
+              >
+                <option value="ALL">All statuses</option>
+                <option value="SUCCESS">Success</option>
+                <option value="PENDING">Pending</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="FAILED">Failed</option>
+              </select>
+            </div>
+
+            {history.isLoading && <PageLoader label="Loading payments…" />}
+            {history.isError && <Notice tone="error" className="mt-3">{history.error.message}</Notice>}
+            {history.data && (
+              history.data.data.length === 0 ? (
+                <p className="mt-4 rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#64716B]">
+                  No sandbox payments for this period and status.
+                </p>
+              ) : (
+                <>
+                  <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
+                    {history.data.data.map((p) => (
+                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                        <span>{p.currency} {p.amount} · <span className="text-[#829087]">{p.orderId}</span></span>
+                        <span className="flex items-center gap-3"><span className="text-xs text-[#98A19B]">{dateTime(p.createdAt)}</span><StatusBadge value={p.status} /></span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex items-center justify-between text-sm text-[#64716B]">
+                    <span>{history.data.pagination.total} payment(s)</span>
+                    <div className="flex items-center gap-2">
+                      <button type="button" disabled={page <= 1} onClick={() => setPage((n) => n - 1)} className="rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-forest disabled:opacity-40">Previous</button>
+                      <span>Page {history.data.pagination.page} / {Math.max(1, history.data.pagination.totalPages)}</span>
+                      <button type="button" disabled={page >= history.data.pagination.totalPages} onClick={() => setPage((n) => n + 1)} className="rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-forest disabled:opacity-40">Next</button>
+                    </div>
+                  </div>
+                </>
+              )
+            )}
+          </div>
+        )}
+      </div>
     </Section>
   );
 }

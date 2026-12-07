@@ -518,7 +518,7 @@ describe("Admin portal", () => {
 });
 
 /* ============================== PAYPAL ============================== */
-describe("PayPal Sandbox (USD, converted into the INR wallet) — against a local PayPal mock", () => {
+describe("PayPal Sandbox (USD, separate from INR wallet) — against a local PayPal mock", () => {
   let d;
   before(async () => { d = await registerDonor(); });
   const create = (amountUsd, k = key()) => d.c.post("/api/donor/paypal/create-order", { amountUsd, idempotencyKey: k });
@@ -540,8 +540,7 @@ describe("PayPal Sandbox (USD, converted into the INR wallet) — against a loca
     const again = await d.c.post("/api/donor/paypal/capture-order", { orderId: o.body.data.orderId });
     assert.equal(again.status, 200); assert.equal(again.body.duplicate, true);
     assert.equal(await prisma.paymentTransaction.count({ where: { providerOrderId: o.body.data.orderId } }), 1);
-    // $10.00 at the fixed demo rate of ₹83/USD = ₹830 = 83000 paise, credited exactly once (repeat capture did not double-credit)
-    assert.equal((await wallet(d.c)).total.paise, "83000", "verified PayPal capture credits the INR wallet once");
+    assert.equal((await wallet(d.c)).total.paise, "0", "PayPal must not touch the INR wallet");
   });
 
   test("cancellation, declined payment and tampered capture are handled", async () => {
@@ -555,6 +554,33 @@ describe("PayPal Sandbox (USD, converted into the INR wallet) — against a loca
     const t = await d.c.post("/api/donor/paypal/capture-order", { orderId: tamper.body.data.orderId });
     assert.equal(t.status, 409); assert.equal(t.body.data.outcome, "VERIFICATION_FAILED");
     assert.equal((await prisma.paymentTransaction.findFirst({ where: { providerOrderId: tamper.body.data.orderId } })).status, "FAILED");
+  });
+
+  test("payment history filters by period and status, and pages results", async () => {
+    const h = await registerDonor();
+    const user = await prisma.user.findUnique({ where: { email: h.email } });
+    const mk = (daysAgo, status, i) => prisma.paymentTransaction.create({
+      data: { userId: user.id, provider: "PAYPAL_SANDBOX", providerOrderId: `HIST-${Date.now()}-${i}`, amount: "10.00", currency: "USD", status, idempotencyKey: `hist:${user.id}:${i}`, createdAt: new Date(Date.now() - daysAgo * 86400000) },
+    });
+    await Promise.all([mk(1, "SUCCESS", 1), mk(3, "CANCELLED", 2), mk(20, "SUCCESS", 3), mk(60, "FAILED", 4), mk(200, "SUCCESS", 5), mk(2, "PENDING", 6), mk(4, "SUCCESS", 7)]);
+    const list = (q) => h.c.get(`/api/donor/paypal/payments${q ? `?${q}` : ""}`);
+    assert.equal((await list("period=7d")).body.pagination.total, 4);
+    assert.equal((await list("period=30d")).body.pagination.total, 5);
+    assert.equal((await list("period=90d")).body.pagination.total, 6);
+    assert.equal((await list("period=all")).body.pagination.total, 7);
+    const dflt = (await list("")).body;
+    assert.equal(dflt.pagination.total, 5, "default period is the last 30 days"); assert.equal(dflt.data.length, 5);
+    const ok = await list("period=all&status=SUCCESS"); assert.equal(ok.body.pagination.total, 4);
+    assert.ok(ok.body.data.every((p) => p.status === "SUCCESS"));
+    const p1 = (await list("period=all&limit=3&page=1")).body; const p2 = (await list("period=all&limit=3&page=2")).body;
+    assert.equal(p1.data.length, 3); assert.equal(p2.data.length, 3); assert.equal(p1.pagination.totalPages, 3);
+    assert.equal(new Set([...p1.data, ...p2.data].map((x) => x.id)).size, 6, "pages must not overlap");
+    const dates = [...p1.data, ...p2.data].map((x) => new Date(x.createdAt).getTime());
+    assert.deepEqual(dates, [...dates].sort((a, b) => b - a), "newest first");
+    assert.equal((await list("period=forever")).status, 400);
+    assert.equal((await list("status=NOPE")).status, 400);
+    const other = await registerDonor();
+    assert.equal((await other.c.get("/api/donor/paypal/payments?period=all")).body.pagination.total, 0, "other donors' payments are never listed");
   });
 
   test("validation and ownership", async () => {

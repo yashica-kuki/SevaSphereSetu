@@ -1,0 +1,11 @@
+node_modules
+npm-debug.log
+.env
+.env.*
+!.env.example
+private_uploads
+tests
+.git
+.gitignore
+Dockerfile
+.dockerignore

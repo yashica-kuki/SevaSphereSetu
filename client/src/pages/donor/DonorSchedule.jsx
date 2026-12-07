@@ -5,7 +5,7 @@ import "@bryntum/scheduler/fontawesome/css/fontawesome.css";
 import "@bryntum/scheduler/fontawesome/css/solid.css";
 import "@bryntum/scheduler/scheduler.css";
 import "@bryntum/scheduler/svalbard-light.css";
-import { Plus, Pause, Play, XCircle, Zap, CalendarClock } from "lucide-react";
+import { Plus, Pause, Play, XCircle, Zap, CalendarClock, ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 import { get, send } from "../../lib/q";
 import { inrFromAmount, dateTime, title } from "../../lib/format";
@@ -16,6 +16,16 @@ const COLORS = { SCHEDULED: "green", NEXT: "green", PROJECTED: "teal", PAUSED: "
 const PRESETS = [["dayAndWeek", "Weeks"], ["weekAndMonth", "Months"], ["monthAndYear", "Year"]];
 
 const toLocalInput = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const PERIODS = [["7d", "Last 7 days", 7], ["30d", "Last 30 days", 30], ["90d", "Last 3 months", 90], ["all", "All time", null]];
+const STATUSES = [["ALL", "All statuses"], ["ACTIVE", "Active"], ["PAUSED", "Paused"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"], ["FAILED", "Failed"]];
+const PAGE_SIZE = 5;
+
+/** The most recent moment a schedule matters: last run, start, or (if still live) its next run. */
+const activityDate = (s) => {
+  const dates = [s.lastRunAt, s.startDate, ["ACTIVE", "PAUSED"].includes(s.status) ? s.nextRunAt : null].filter(Boolean).map((d) => new Date(d).getTime());
+  return Math.max(...dates);
+};
+
 const blank = () => ({ id: null, name: "", type: "RECURRING", amount: "500", frequency: "MONTHLY", intervalDays: 14, startDate: toLocalInput(Date.now() + 24 * 3600 * 1000), endDate: "", budgetLimit: "", causeIds: [] });
 
 export default function DonorSchedule() {
@@ -24,6 +34,10 @@ export default function DonorSchedule() {
   const [preset, setPreset] = useState("weekAndMonth");
   const [form, setForm] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [showList, setShowList] = useState(true);
+  const [listPeriod, setListPeriod] = useState("30d");
+  const [listStatus, setListStatus] = useState("ALL");
+  const [visible, setVisible] = useState(PAGE_SIZE);
   const events = useQuery({ queryKey: ["donor-schedule-events"], queryFn: () => get("/donor/schedules/events"), refetchInterval: 30000 });
   const causes = useQuery({ queryKey: ["donor-causes"], queryFn: () => get("/donor/causes") });
   const policy = useQuery({ queryKey: ["donor-policy"], queryFn: () => get("/donor/policy") });
@@ -60,7 +74,7 @@ export default function DonorSchedule() {
     <>
       <PageHeader title="Donation Schedule" subtitle="Plan recurring or one-time gifts. The calendar is only a plan: each run re-checks your authorization, wallet balance, budgets and NGO eligibility before any money moves."
         actions={<Btn onClick={() => setForm(blank())}><Plus size={16} /> New schedule</Btn>} />
-      {authStatus !== "ACTIVE" && <Notice tone="warn" className="mb-4">Your authorization is <b>{title(authStatus)}</b>. Scheduled donations will be skipped (and marked failed) until you authorize on the SevaSphere Agent page.</Notice>}
+      {authStatus !== "ACTIVE" && <Notice tone="warn" className="mb-4">Your authorization is <b>{title(authStatus)}</b>. Scheduled donations will be skipped (and marked failed) until you authorize on the SevaKarma Agent page.</Notice>}
 
       <Section title="Timeline" description="Each row is a schedule. Click an event to manage it." actions={
         <div className="flex gap-1" role="group" aria-label="Timeline zoom">
@@ -89,17 +103,59 @@ export default function DonorSchedule() {
         )}</QueryState>
       </Section>
 
-      <Section title="All schedules" className="mt-6">
-        <QueryState query={events}>{(d) => d.schedules.length === 0 ? <p className="text-sm text-[#64716B]">Nothing scheduled.</p> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm">
-            <thead><tr className="border-b border-border text-xs uppercase text-[#829087]"><th className="py-2 pr-3">Name</th><th className="pr-3">Type</th><th className="pr-3">Amount</th><th className="pr-3">Frequency</th><th className="pr-3">Next run</th><th className="pr-3">Last run</th><th className="pr-3">Budget used</th><th>Status</th></tr></thead>
-            <tbody>{d.schedules.map((s) => (
-              <tr key={s.id} className="cursor-pointer border-b border-border/60 hover:bg-ivory" onClick={() => setSelected(s.id)}>
-                <td className="py-3 pr-3 font-semibold text-charcoal">{s.name}</td><td className="pr-3">{title(s.type)}</td><td className="pr-3">{inrFromAmount(s.amount)}</td>
-                <td className="pr-3">{s.type === "ONE_TIME" ? "Once" : s.frequency === "CUSTOM" ? `Every ${s.intervalDays} days` : title(s.frequency)}</td>
-                <td className="pr-3">{["ACTIVE", "PAUSED"].includes(s.status) ? dateTime(s.nextRunAt) : "—"}</td>
-                <td className="pr-3">{s.lastRunAt ? <span className="inline-flex items-center gap-2">{dateTime(s.lastRunAt)} <StatusBadge value={s.lastRunStatus} /></span> : "—"}</td>
-                <td className="pr-3">{inrFromAmount(s.spent)}{s.budgetLimit ? ` / ${inrFromAmount(s.budgetLimit)}` : ""}</td><td><StatusBadge value={s.status} /></td></tr>))}</tbody></table></div>)}</QueryState>
+      <Section
+        title="All schedules"
+        className="mt-6"
+        actions={
+          <button type="button" onClick={() => setShowList((v) => !v)} aria-expanded={showList} className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-forest hover:bg-ivory">
+            {showList ? <ChevronUp size={16} /> : <ChevronDown size={16} />} {showList ? "Hide list" : "Show list"}
+          </button>
+        }
+      >
+        {showList && (
+          <QueryState query={events}>{(d) => {
+            const cutoff = PERIODS.find(([id]) => id === listPeriod)?.[2];
+            const since = cutoff ? Date.now() - cutoff * 24 * 3600 * 1000 : null;
+            const filtered = d.schedules
+              .filter((s) => (listStatus === "ALL" || s.status === listStatus) && (since === null || activityDate(s) >= since))
+              .sort((a, b) => activityDate(b) - activityDate(a));
+            const shown = filtered.slice(0, visible);
+            return (
+              <>
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Time period">
+                    {PERIODS.map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={listPeriod === id} onClick={() => { setListPeriod(id); setVisible(PAGE_SIZE); }}
+                        className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${listPeriod === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}>{label}</button>
+                    ))}
+                  </div>
+                  <select aria-label="Filter by status" value={listStatus} onChange={(e) => { setListStatus(e.target.value); setVisible(PAGE_SIZE); }} className={`${inputClass} !w-auto`}>
+                    {STATUSES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                  <span className="text-sm text-[#64716B]">{filtered.length} of {d.schedules.length} schedule(s)</span>
+                </div>
+                {d.schedules.length === 0 ? <p className="text-sm text-[#64716B]">Nothing scheduled.</p>
+                  : filtered.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#64716B]">No schedules match this period and status. Try “All time”.</p>
+                  : (
+                    <>
+                      <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm">
+                        <thead><tr className="border-b border-border text-xs uppercase text-[#829087]"><th className="py-2 pr-3">Name</th><th className="pr-3">Type</th><th className="pr-3">Amount</th><th className="pr-3">Frequency</th><th className="pr-3">Next run</th><th className="pr-3">Last run</th><th className="pr-3">Budget used</th><th>Status</th></tr></thead>
+                        <tbody>{shown.map((s) => (
+                          <tr key={s.id} className="cursor-pointer border-b border-border/60 hover:bg-ivory" onClick={() => setSelected(s.id)}>
+                            <td className="py-3 pr-3 font-semibold text-charcoal">{s.name}</td><td className="pr-3">{title(s.type)}</td><td className="pr-3">{inrFromAmount(s.amount)}</td>
+                            <td className="pr-3">{s.type === "ONE_TIME" ? "Once" : s.frequency === "CUSTOM" ? `Every ${s.intervalDays} days` : title(s.frequency)}</td>
+                            <td className="pr-3">{["ACTIVE", "PAUSED"].includes(s.status) ? dateTime(s.nextRunAt) : "—"}</td>
+                            <td className="pr-3">{s.lastRunAt ? <span className="inline-flex items-center gap-2">{dateTime(s.lastRunAt)} <StatusBadge value={s.lastRunStatus} /></span> : "—"}</td>
+                            <td className="pr-3">{inrFromAmount(s.spent)}{s.budgetLimit ? ` / ${inrFromAmount(s.budgetLimit)}` : ""}</td><td><StatusBadge value={s.status} /></td></tr>))}</tbody></table></div>
+                      {filtered.length > visible && (
+                        <div className="mt-4 text-center"><Btn variant="outline" onClick={() => setVisible((n) => n + PAGE_SIZE)}>Show {Math.min(PAGE_SIZE, filtered.length - visible)} more</Btn></div>
+                      )}
+                    </>
+                  )}
+              </>
+            );
+          }}</QueryState>
+        )}
       </Section>
 
       <Modal open={Boolean(sel)} onClose={() => setSelected(null)} title={sel?.name ?? "Schedule"}>
