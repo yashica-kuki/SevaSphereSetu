@@ -1,21 +1,26 @@
 
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { currencyExponent } from "../utils/currency.js";
 
 const getNGOForUser = (userId) =>
   prisma.nGOProfile.findUnique({
     where: { userId },
-    select: { id: true },
+    select: { id: true, payoutCurrency: true },
   });
 
-const serializeInitiative = (initiative) => ({
+// Targets are in the NGO's payout currency (minor units in the database).
+const serializeInitiative = (initiative, currency = "INR") => ({
   ...initiative,
+  currency,
   targetAmount:
     initiative.targetAmountPaise === null
       ? null
-      : Number(initiative.targetAmountPaise) / 100,
+      : Number(initiative.targetAmountPaise) / 10 ** currencyExponent(currency),
   targetAmountPaise: undefined,
 });
+
+const toMinor = (amount, currency) => BigInt(Math.round(amount * 10 ** currencyExponent(currency)));
 
 const parseDate = (date) =>
   date ? new Date(`${date}T00:00:00.000Z`) : null;
@@ -50,7 +55,8 @@ export const getNGOInitiatives = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    data: initiatives.map(serializeInitiative),
+    data: initiatives.map((i) => serializeInitiative(i, ngo.payoutCurrency)),
+    currency: ngo.payoutCurrency,
   });
 });
 
@@ -86,7 +92,7 @@ export const createNGOInitiative = asyncHandler(async (req, res) => {
       targetAmountPaise:
         targetAmount == null
           ? null
-          : BigInt(Math.round(targetAmount * 100)),
+          : toMinor(targetAmount, ngo.payoutCurrency),
       startDate: parseDate(startDate),
       endDate: parseDate(endDate),
       ...(status ? { status } : {}),
@@ -101,7 +107,7 @@ export const createNGOInitiative = asyncHandler(async (req, res) => {
   res.status(201).json({
     success: true,
     message: "Initiative created successfully.",
-    data: serializeInitiative(initiative),
+    data: serializeInitiative(initiative, ngo.payoutCurrency),
   });
 });
 
@@ -152,7 +158,7 @@ export const updateNGOInitiative = asyncHandler(async (req, res) => {
         targetAmountPaise:
           targetAmount === null
             ? null
-            : BigInt(Math.round(targetAmount * 100)),
+            : toMinor(targetAmount, ngo.payoutCurrency),
       }),
       ...(startDate !== undefined && {
         startDate: parseDate(startDate),
@@ -172,7 +178,7 @@ export const updateNGOInitiative = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     message: "Initiative updated successfully.",
-    data: serializeInitiative(initiative),
+    data: serializeInitiative(initiative, ngo.payoutCurrency),
   });
 });
 

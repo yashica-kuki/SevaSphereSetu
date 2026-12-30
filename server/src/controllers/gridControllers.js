@@ -3,7 +3,10 @@ import { createGridHandler } from "../services/gridService.js";
 import { getDonorContext } from "../services/walletService.js";
 import { HttpError } from "../utils/httpError.js";
 
-const rupees = (p) => (p == null ? null : Number(p) / 100);
+import { minorToMajorNumber } from "../utils/currency.js";
+
+// Minor units -> display number in the given currency (default INR).
+const rupees = (p, cur = "INR") => (p == null ? null : minorToMajorNumber(p, cur));
 const text = (path) => ({ path, type: "text" });
 const num = (path, extra = {}) => ({ path, type: "number", ...extra });
 const money = (path) => num(path, { scale: 100 });
@@ -24,14 +27,15 @@ export const donorDonationsGrid = createGridHandler({
   searchFields: ["allocations.some.ngo.organizationName"],
   include: { allocations: { include: { ngo: { select: { id: true, organizationName: true, causes: { select: { cause: { select: { name: true } } } } } } } } },
   mapRow: (d) => ({
-    id: d.id, createdAt: d.createdAt, amount: rupees(d.amountPaise), status: d.status, source: d.source,
+    id: d.id, createdAt: d.createdAt, amount: rupees(d.amountPaise, d.currency), currency: d.currency, status: d.status, source: d.source, coverFee: d.coverFee,
+    platformFee: rupees(d.allocations.reduce((t, a) => t + a.platformFeePaise + a.feeGstPaise, 0n), d.currency),
     recipients: d.allocations.map((a) => a.ngo.organizationName).join(", "),
     causes: [...new Set(d.allocations.flatMap((a) => a.ngo.causes.map((c) => c.cause.name)))].join(", "),
     explanation: d.explanation || d.allocations.map((a) => `${a.ngo.organizationName}: ${a.reason ?? ""}`).join(" | "),
     isAnonymous: d.isAnonymous,
   }),
   csvHeaders: [
-    { field: "id", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "amount", headerName: "Amount (INR)" },
+    { field: "id", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "amount", headerName: "Amount" }, { field: "currency", headerName: "Currency" }, { field: "platformFee", headerName: "Platform fee + tax" },
     { field: "status", headerName: "Status" }, { field: "recipients", headerName: "Recipients" }, { field: "causes", headerName: "Causes" },
   ],
   filename: "my-donations",
@@ -42,8 +46,9 @@ export const donorWalletGrid = createGridHandler({
   base: async (req) => ({ walletId: (await getDonorContext(req.user.id)).walletAccount.id }),
   columns: { createdAt: date("createdAt"), type: en("type"), amount: money("amountPaise"), balanceAfter: money("balanceAfterPaise"), description: text("description") },
   searchFields: ["description"],
-  mapRow: (e) => ({ id: e.id, createdAt: e.createdAt, type: e.type, amount: rupees(e.amountPaise), balanceAfter: rupees(e.balanceAfterPaise), description: e.description }),
-  csvHeaders: [{ field: "createdAt", headerName: "Date" }, { field: "type", headerName: "Type" }, { field: "amount", headerName: "Amount (INR)" }, { field: "balanceAfter", headerName: "Balance after (INR)" }, { field: "description", headerName: "Description" }],
+  include: { wallet: { select: { currency: true } } },
+  mapRow: (e) => ({ id: e.id, createdAt: e.createdAt, type: e.type, amount: rupees(e.amountPaise, e.wallet.currency), balanceAfter: rupees(e.balanceAfterPaise, e.wallet.currency), currency: e.wallet.currency, description: e.description }),
+  csvHeaders: [{ field: "createdAt", headerName: "Date" }, { field: "type", headerName: "Type" }, { field: "amount", headerName: "Amount" }, { field: "balanceAfter", headerName: "Balance after" }, { field: "currency", headerName: "Currency" }, { field: "description", headerName: "Description" }],
   filename: "wallet-transactions",
 });
 
@@ -53,8 +58,8 @@ export const donorAllocationsGrid = createGridHandler({
   columns: { createdAt: date("createdAt"), amount: money("amountPaise"), status: en("status"), matchScore: num("matchScore"), ngoName: text("ngo.organizationName") },
   searchFields: ["ngo.organizationName", "reason"],
   include: { ngo: { select: { organizationName: true } } },
-  mapRow: (a) => ({ id: a.id, createdAt: a.createdAt, ngoName: a.ngo.organizationName, amount: rupees(a.amountPaise), status: a.status, matchScore: a.matchScore, reason: a.reason, donationId: a.donationId }),
-  csvHeaders: [{ field: "createdAt", headerName: "Date" }, { field: "ngoName", headerName: "NGO" }, { field: "amount", headerName: "Amount (INR)" }, { field: "matchScore", headerName: "Match score" }, { field: "reason", headerName: "Reason" }],
+  mapRow: (a) => ({ id: a.id, createdAt: a.createdAt, ngoName: a.ngo.organizationName, amount: rupees(a.amountPaise, a.currency), currency: a.currency, platformFee: rupees(a.platformFeePaise + a.feeGstPaise, a.currency), status: a.status, matchScore: a.matchScore, reason: a.reason, donationId: a.donationId }),
+  csvHeaders: [{ field: "createdAt", headerName: "Date" }, { field: "ngoName", headerName: "NGO" }, { field: "amount", headerName: "Amount" }, { field: "currency", headerName: "Currency" }, { field: "matchScore", headerName: "Match score" }, { field: "reason", headerName: "Reason" }],
   filename: "allocation-history",
 });
 
@@ -62,7 +67,7 @@ export const donorAllocationsGrid = createGridHandler({
 export const ngoDonationsGrid = createGridHandler({
   model: "donationAllocation",
   base: async (req) => ({ ngoId: await ngoIdFor(req), status: { in: ["APPROVED", "COMPLETED"] } }),
-  columns: { createdAt: date("createdAt"), amount: money("amountPaise"), status: en("status"), id: text("id") },
+  columns: { createdAt: date("createdAt"), amount: money("netNgoAmountNgoMinor"), status: en("status"), id: text("id") },
   searchFields: [],
   include: {
     donation: { select: { id: true, isAnonymous: true, donor: { select: { anonymous: true, user: { select: { name: true } } } } } },
@@ -72,13 +77,14 @@ export const ngoDonationsGrid = createGridHandler({
   mapRow: (a) => {
     const anon = a.donation.isAnonymous || a.donation.donor.anonymous;
     return {
-      id: a.id, donationId: a.donation.id, createdAt: a.createdAt, amount: rupees(a.amountPaise), status: a.status,
+      id: a.id, donationId: a.donation.id, createdAt: a.createdAt, amount: rupees(a.netNgoAmountNgoMinor, a.ngoCurrency), currency: a.ngoCurrency,
+      gross: rupees(a.grossAmountPaise || a.amountPaise, a.currency), grossCurrency: a.currency, platformFee: rupees(a.platformFeePaise, a.currency), feeTax: rupees(a.feeGstPaise, a.currency), status: a.status,
       donor: anon ? "Anonymous" : a.donation.donor.user.name,
       cause: a.ngo.causes.map((c) => c.cause.name).join(", "),
       payoutStatus: a.payout?.status ?? "NONE",
     };
   },
-  csvHeaders: [{ field: "donationId", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "donor", headerName: "Donor" }, { field: "amount", headerName: "Amount (INR)" }, { field: "cause", headerName: "Cause" }, { field: "status", headerName: "Status" }, { field: "payoutStatus", headerName: "Payout" }],
+  csvHeaders: [{ field: "donationId", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "donor", headerName: "Donor" }, { field: "gross", headerName: "Donor paid" }, { field: "grossCurrency", headerName: "Donor currency" }, { field: "platformFee", headerName: "Platform fee" }, { field: "feeTax", headerName: "Tax on fee" }, { field: "amount", headerName: "You receive" }, { field: "currency", headerName: "Your currency" }, { field: "cause", headerName: "Cause" }, { field: "status", headerName: "Status" }, { field: "payoutStatus", headerName: "Payout" }],
   filename: "donations-received",
 });
 
@@ -87,8 +93,8 @@ export const ngoPayoutsGrid = createGridHandler({
   base: async (req) => ({ ngoId: await ngoIdFor(req) }),
   columns: { createdAt: date("createdAt"), amount: money("amountPaise"), status: en("status"), reference: text("reference"), processedAt: date("processedAt") },
   searchFields: ["reference"],
-  mapRow: (p) => ({ id: p.id, createdAt: p.createdAt, amount: rupees(p.amountPaise), currency: p.currency, status: p.status, reference: p.reference, processedAt: p.processedAt }),
-  csvHeaders: [{ field: "createdAt", headerName: "Requested" }, { field: "amount", headerName: "Amount (INR)" }, { field: "status", headerName: "Status" }, { field: "reference", headerName: "Reference" }, { field: "processedAt", headerName: "Processed" }],
+  mapRow: (p) => ({ id: p.id, createdAt: p.createdAt, amount: rupees(p.amountPaise, p.currency), currency: p.currency, status: p.status, reference: p.reference, processedAt: p.processedAt }),
+  csvHeaders: [{ field: "createdAt", headerName: "Requested" }, { field: "amount", headerName: "Amount" }, { field: "currency", headerName: "Currency" }, { field: "status", headerName: "Status" }, { field: "reference", headerName: "Reference" }, { field: "processedAt", headerName: "Processed" }],
   filename: "payouts",
 });
 
@@ -134,10 +140,10 @@ export const adminDonationsGrid = createGridHandler({
   searchFields: ["donor.user.name", "donor.user.email"],
   include: { donor: { select: { user: { select: { name: true, email: true } } } }, allocations: { include: { ngo: { select: { organizationName: true } } } } },
   mapRow: (d) => ({
-    id: d.id, createdAt: d.createdAt, donor: d.donor.user.name, donorEmail: d.donor.user.email, amount: rupees(d.amountPaise), status: d.status, source: d.source,
-    recipients: d.allocations.map((a) => `${a.ngo.organizationName} (₹${rupees(a.amountPaise)})`).join(", "), executionId: d.executionId,
+    id: d.id, createdAt: d.createdAt, donor: d.donor.user.name, donorEmail: d.donor.user.email, amount: rupees(d.amountPaise, d.currency), currency: d.currency, status: d.status, source: d.source,
+    recipients: d.allocations.map((a) => `${a.ngo.organizationName} (${d.currency} ${rupees(a.amountPaise, d.currency)})`).join(", "), executionId: d.executionId,
   }),
-  csvHeaders: [{ field: "id", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "donor", headerName: "Donor" }, { field: "amount", headerName: "Amount (INR)" }, { field: "status", headerName: "Status" }, { field: "recipients", headerName: "Recipients" }],
+  csvHeaders: [{ field: "id", headerName: "Donation ID" }, { field: "createdAt", headerName: "Date" }, { field: "donor", headerName: "Donor" }, { field: "amount", headerName: "Amount" }, { field: "currency", headerName: "Currency" }, { field: "status", headerName: "Status" }, { field: "recipients", headerName: "Recipients" }],
   filename: "donations",
 });
 
@@ -202,7 +208,7 @@ export const adminPayoutsGrid = createGridHandler({
   columns: { createdAt: date("createdAt"), amount: money("amountPaise"), status: en("status"), ngo: text("ngo.organizationName") },
   searchFields: ["ngo.organizationName", "reference"],
   include: { ngo: { select: { organizationName: true } } },
-  mapRow: (p) => ({ id: p.id, createdAt: p.createdAt, ngo: p.ngo.organizationName, amount: rupees(p.amountPaise), status: p.status, reference: p.reference, processedAt: p.processedAt }),
-  csvHeaders: [{ field: "createdAt", headerName: "Requested" }, { field: "ngo", headerName: "NGO" }, { field: "amount", headerName: "Amount (INR)" }, { field: "status", headerName: "Status" }],
+  mapRow: (p) => ({ id: p.id, createdAt: p.createdAt, ngo: p.ngo.organizationName, amount: rupees(p.amountPaise, p.currency), currency: p.currency, status: p.status, reference: p.reference, processedAt: p.processedAt }),
+  csvHeaders: [{ field: "createdAt", headerName: "Requested" }, { field: "ngo", headerName: "NGO" }, { field: "amount", headerName: "Amount" }, { field: "currency", headerName: "Currency" }, { field: "status", headerName: "Status" }],
   filename: "payouts",
 });

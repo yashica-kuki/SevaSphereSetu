@@ -172,6 +172,27 @@ const ngoSeeds = [
   },
 ];
 
+// Indian demo credentials (sample values for the demo; not real registrations).
+const IN_CREDENTIALS = {
+  "Demo Seva Foundation": { darpanId: "MP/2018/0123456", has12A: true, has80G: true, csr1Number: "CSR00012345", establishedYear: 2012, registrationNumber: "DEMO-IN-0001" },
+  "Udaan Education Trust": { darpanId: "MH/2016/0234567", has12A: true, has80G: true, establishedYear: 2009, registrationNumber: "DEMO-IN-0002" },
+  "Swasthya Community Foundation": { darpanId: "MH/2019/0345678", has12A: true, has80G: false, establishedYear: 2015, registrationNumber: "DEMO-IN-0003" },
+  "Green Earth Initiative": { darpanId: "MP/2017/0456789", has12A: true, has80G: true, csr1Number: "CSR00023456", establishedYear: 2011, registrationNumber: "DEMO-IN-0004" },
+  "Annapurna Food Bank": { darpanId: "MP/2020/0567890", has12A: true, has80G: true, establishedYear: 2018, registrationNumber: "DEMO-IN-0005" },
+  "Paws & Care Society": { has12A: false, has80G: false, establishedYear: 2020, registrationNumber: "DEMO-IN-0006" },
+};
+
+// International demo NGOs (fictional). Money fields are minor units of each NGO's own payout currency.
+// They are verified but paid out manually for now (payoutProvider MANUAL).
+const intlNgoSeeds = [
+  { name: "Mara Clean Water Trust", email: "maracleanwater@sevakarma.demo", organizationName: "Mara Clean Water Trust", description: "Builds and maintains boreholes and water filters for rural communities in southern Kenya.", city: "Narok", state: "Narok County", country: "Kenya", countryCode: "KE", payoutCurrency: "KES", registrationAuthority: "NGO Coordination Board (Kenya)", registrationNumber: "DEMO-KE-0001", establishedYear: 2014, causes: ["healthcare", "environment"], minimumDonationPaise: 50000n, reports: [{ title: "Five New Village Boreholes", description: "Drilled and tested five boreholes serving nearby villages.", peopleImpacted: 1800, amountUsedPaise: 120000000n }] },
+  { name: "Thames Food Share", email: "thamesfoodshare@sevakarma.demo", organizationName: "Thames Food Share", description: "Redistributes surplus supermarket food to community fridges across East London.", city: "London", state: "England", country: "United Kingdom", countryCode: "GB", payoutCurrency: "GBP", registrationAuthority: "Charity Commission for England and Wales", registrationNumber: "DEMO-GB-0001", establishedYear: 2016, causes: ["hunger-relief"], minimumDonationPaise: 500n, reports: [{ title: "Winter Community Fridges", description: "Stocked twelve community fridges through the winter months.", peopleImpacted: 950, amountUsedPaise: 1850000n, status: "REVIEWED", verificationLevel: "ADMIN_REVIEWED" }] },
+  { name: "Prairie Readers Project", email: "prairiereaders@sevakarma.demo", organizationName: "Prairie Readers Project", description: "Gives children in small rural schools books, tutoring and reading volunteers.", city: "Omaha", state: "Nebraska", country: "United States", countryCode: "US", payoutCurrency: "USD", registrationAuthority: "IRS (501(c)(3))", registrationNumber: "DEMO-US-0001", establishedYear: 2010, causes: ["education"], minimumDonationPaise: 500n, reports: [{ title: "Rural Library Corners", description: "Set up reading corners and trained volunteer tutors in eight schools.", peopleImpacted: 640, amountUsedPaise: 3200000n }] },
+  { name: "Amazonia Viva", email: "amazoniaviva@sevakarma.demo", organizationName: "Amazonia Viva", description: "Community-led reforestation and wildlife protection along the Amazon basin.", city: "Manaus", state: "Amazonas", country: "Brazil", countryCode: "BR", payoutCurrency: "BRL", registrationAuthority: "Receita Federal (CNPJ)", registrationNumber: "DEMO-BR-0001", establishedYear: 2013, causes: ["environment", "animal-welfare"], minimumDonationPaise: 2000n, reports: [] },
+  { name: "Sakura Elder Care", email: "sakuraeldercare@sevakarma.demo", organizationName: "Sakura Elder Care", description: "Home visits, meals and companionship for isolated older people in Osaka.", city: "Osaka", state: "Osaka Prefecture", country: "Japan", countryCode: "JP", payoutCurrency: "JPY", registrationAuthority: "Cabinet Office (NPO Hojin)", registrationNumber: "DEMO-JP-0001", establishedYear: 2007, causes: ["healthcare", "hunger-relief"], minimumDonationPaise: 500n, reports: [{ title: "Weekly Meal Visits", description: "Delivered meals and check-in visits to isolated older residents.", peopleImpacted: 140, amountUsedPaise: 900000n }] },
+];
+ngoSeeds.push(...intlNgoSeeds);
+
 // An NGO that has applied for verification (for the admin demo).
 const pendingNgo = {
   name: "Jyoti Seva Trust",
@@ -268,7 +289,14 @@ const main = async () => {
         minimumDonationPaise: ngoData.minimumDonationPaise ?? null,
         city: ngoData.city,
         state: ngoData.state,
-        country: "India",
+        country: ngoData.country ?? "India",
+        countryCode: ngoData.countryCode ?? "IN",
+        payoutCurrency: ngoData.payoutCurrency ?? "INR",
+        payoutProvider: "MANUAL",
+        registrationAuthority: ngoData.registrationAuthority ?? null,
+        ...(IN_CREDENTIALS[ngoData.organizationName] ?? {}),
+        ...(ngoData.establishedYear ? { establishedYear: ngoData.establishedYear } : {}),
+        ...(ngoData.registrationNumber ? { registrationNumber: ngoData.registrationNumber } : {}),
         status: "VERIFIED",
         verifiedAt: new Date(),
       },
@@ -281,7 +309,14 @@ const main = async () => {
         minimumDonationPaise: ngoData.minimumDonationPaise ?? null,
         city: ngoData.city,
         state: ngoData.state,
-        country: "India",
+        country: ngoData.country ?? "India",
+        countryCode: ngoData.countryCode ?? "IN",
+        payoutCurrency: ngoData.payoutCurrency ?? "INR",
+        payoutProvider: "MANUAL",
+        registrationAuthority: ngoData.registrationAuthority ?? null,
+        ...(IN_CREDENTIALS[ngoData.organizationName] ?? {}),
+        ...(ngoData.establishedYear ? { establishedYear: ngoData.establishedYear } : {}),
+        ...(ngoData.registrationNumber ? { registrationNumber: ngoData.registrationNumber } : {}),
         status: "VERIFIED",
         verifiedAt: new Date(),
       },
@@ -396,8 +431,13 @@ const main = async () => {
 
   for (const [i, [amount, intent]] of [[300000n, "Food and nature"], [200000n, "Help animals and hungry families"]].entries()) {
     const fresh = await prisma.donorProfile.findUnique({ where: { id: donor2.id }, include: { walletAccount: true } });
-    const run = await runAllocationWorkflow({ donor: fresh, wallet: fresh.walletAccount, policy: policy2, requestedPaise: amount, intentText: intent, idempotencyKey: `seed-demo-donation-${i + 1}`, trigger: "MANUAL", userId: user2.id });
-    console.log(`Seed donation ${i + 1}:`, run.execution?.status, run.duplicate ? "(already existed)" : "");
+    try {
+      const run = await runAllocationWorkflow({ donor: fresh, wallet: fresh.walletAccount, policy: policy2, requestedPaise: amount, intentText: intent, idempotencyKey: `seed-demo-donation-${i + 1}`, trigger: "MANUAL", userId: user2.id });
+      console.log(`Seed donation ${i + 1}:`, run.execution?.status, run.duplicate ? "(already existed)" : "");
+    } catch (e) {
+      // Matching an international NGO needs exchange rates (network). Don't fail the whole seed over a demo donation.
+      console.warn(`Seed donation ${i + 1} skipped: ${e.message}`);
+    }
   }
 
   console.log("Demo data seeded successfully.");

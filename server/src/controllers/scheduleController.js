@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { rupeesToPaise, optionalRupeesToPaise, toAmount } from "../utils/money.js";
+import { currencyExponent } from "../utils/currency.js";
 import { HttpError, badRequest, notFound } from "../utils/httpError.js";
 import { getDonorContext } from "../services/walletService.js";
 import { addInterval, runSchedule } from "../services/scheduleService.js";
@@ -19,18 +20,19 @@ const schema = z.object({
   causeIds: z.array(z.string().uuid()).max(10).default([]),
 });
 
-const serialize = (s) => ({
+const serialize = (s, cur = "INR") => ({
   id: s.id, name: s.name, type: s.type, status: s.status, frequency: s.frequency, intervalDays: s.intervalDays,
-  amount: toAmount(s.amountPaise), startDate: s.startDate, endDate: s.endDate, nextRunAt: s.nextRunAt,
-  budgetLimit: s.budgetLimitPaise == null ? null : toAmount(s.budgetLimitPaise), spent: toAmount(s.spentPaise),
+  amount: toAmount(s.amountPaise, cur), startDate: s.startDate, endDate: s.endDate, nextRunAt: s.nextRunAt,
+  budgetLimit: s.budgetLimitPaise == null ? null : toAmount(s.budgetLimitPaise, cur), spent: toAmount(s.spentPaise, cur),
   causeIds: s.causeIds, lastRunAt: s.lastRunAt, lastRunStatus: s.lastRunStatus, lastError: s.lastError, runCount: s.runCount,
 });
 
 const parseBody = async (body, donor) => {
   const b = schema.parse(body);
-  const amountPaise = rupeesToPaise(b.amount);
-  if (amountPaise < 100n) throw badRequest("Amount must be at least ₹1");
-  const budgetLimitPaise = optionalRupeesToPaise(b.budgetLimit);
+  const cur = donor.walletAccount.currency;
+  const amountPaise = rupeesToPaise(b.amount, cur);
+  if (amountPaise < 10n ** BigInt(currencyExponent(cur))) throw badRequest(`Amount must be at least 1 ${cur}`);
+  const budgetLimitPaise = optionalRupeesToPaise(b.budgetLimit, cur);
   if (budgetLimitPaise !== null && budgetLimitPaise < amountPaise) throw badRequest("Budget limit must be at least one donation amount");
   if (b.frequency === "CUSTOM" && b.type === "RECURRING" && !b.intervalDays) throw badRequest("Enter the interval in days for a custom frequency");
   const startDate = new Date(b.startDate);
@@ -54,7 +56,7 @@ const owned = async (req) => {
 export const listSchedules = asyncHandler(async (req, res) => {
   const donor = await getDonorContext(req.user.id);
   const rows = await prisma.donationSchedule.findMany({ where: { donorId: donor.id }, orderBy: { nextRunAt: "asc" } });
-  res.json({ success: true, data: rows.map(serialize) });
+  res.json({ success: true, data: rows.map((r) => serialize(r, donor.walletAccount.currency)) });
 });
 
 /** Timeline data for the scheduler: past runs + projected upcoming occurrences. */
@@ -73,7 +75,7 @@ export const scheduleEvents = asyncHandler(async (req, res) => {
       when = addInterval(when, s);
     }
   }
-  res.json({ success: true, data: { schedules: schedules.map(serialize), events } });
+  res.json({ success: true, data: { schedules: schedules.map((x) => serialize(x, donor.walletAccount.currency)), events } });
 });
 
 export const createSchedule = asyncHandler(async (req, res) => {
@@ -90,7 +92,7 @@ export const createSchedule = asyncHandler(async (req, res) => {
     },
   });
   await audit({ actorId: req.user.id, action: "SCHEDULE_CREATED", entity: "DonationSchedule", entityId: s.id, req });
-  res.status(201).json({ success: true, message: "Schedule created", data: serialize(s) });
+  res.status(201).json({ success: true, message: "Schedule created", data: serialize(s, donor.walletAccount.currency) });
 });
 
 export const updateSchedule = asyncHandler(async (req, res) => {
@@ -110,19 +112,19 @@ export const updateSchedule = asyncHandler(async (req, res) => {
     },
   });
   await audit({ actorId: req.user.id, action: "SCHEDULE_UPDATED", entity: "DonationSchedule", entityId: s.id, req });
-  res.json({ success: true, message: "Schedule updated", data: serialize(s) });
+  res.json({ success: true, message: "Schedule updated", data: serialize(s, donor.walletAccount.currency) });
 });
 
 export const pauseSchedule = asyncHandler(async (req, res) => {
-  const { schedule } = await owned(req);
+  const { donor, schedule } = await owned(req);
   if (schedule.status !== "ACTIVE") throw new HttpError(409, "Only active schedules can be paused");
   const s = await prisma.donationSchedule.update({ where: { id: schedule.id }, data: { status: "PAUSED", isActive: false } });
   await audit({ actorId: req.user.id, action: "SCHEDULE_PAUSED", entity: "DonationSchedule", entityId: s.id, req });
-  res.json({ success: true, message: "Schedule paused", data: serialize(s) });
+  res.json({ success: true, message: "Schedule paused", data: serialize(s, donor.walletAccount.currency) });
 });
 
 export const resumeSchedule = asyncHandler(async (req, res) => {
-  const { schedule } = await owned(req);
+  const { donor, schedule } = await owned(req);
   if (schedule.status !== "PAUSED") throw new HttpError(409, "Only paused schedules can be resumed");
   // Skip missed occurrences instead of firing a burst of catch-up donations.
   let next = schedule.nextRunAt;
@@ -131,21 +133,21 @@ export const resumeSchedule = asyncHandler(async (req, res) => {
   if (schedule.endDate && next > schedule.endDate) throw badRequest("The schedule's end date has passed");
   const s = await prisma.donationSchedule.update({ where: { id: schedule.id }, data: { status: "ACTIVE", isActive: true, nextRunAt: next } });
   await audit({ actorId: req.user.id, action: "SCHEDULE_RESUMED", entity: "DonationSchedule", entityId: s.id, req });
-  res.json({ success: true, message: "Schedule resumed", data: serialize(s) });
+  res.json({ success: true, message: "Schedule resumed", data: serialize(s, donor.walletAccount.currency) });
 });
 
 export const cancelSchedule = asyncHandler(async (req, res) => {
-  const { schedule } = await owned(req);
+  const { donor, schedule } = await owned(req);
   if (["CANCELLED", "COMPLETED"].includes(schedule.status)) throw new HttpError(409, `Schedule is already ${schedule.status.toLowerCase()}`);
   const s = await prisma.donationSchedule.update({ where: { id: schedule.id }, data: { status: "CANCELLED", isActive: false } });
   await audit({ actorId: req.user.id, action: "SCHEDULE_CANCELLED", entity: "DonationSchedule", entityId: s.id, req });
-  res.json({ success: true, message: "Schedule cancelled", data: serialize(s) });
+  res.json({ success: true, message: "Schedule cancelled", data: serialize(s, donor.walletAccount.currency) });
 });
 
 /** Demo helper: execute the schedule now through the same validated workflow. */
 export const runScheduleNow = asyncHandler(async (req, res) => {
-  const { schedule } = await owned(req);
+  const { donor, schedule } = await owned(req);
   const result = await runSchedule(schedule.id, { force: true });
   const s = await prisma.donationSchedule.findUnique({ where: { id: schedule.id } });
-  res.status(result.status === "FAILED" ? 409 : 200).json({ success: result.status !== "FAILED", message: result.message ?? "Run complete", data: { run: result, schedule: serialize(s) } });
+  res.status(result.status === "FAILED" ? 409 : 200).json({ success: result.status !== "FAILED", message: result.message ?? "Run complete", data: { run: result, schedule: serialize(s, donor.walletAccount.currency) } });
 });

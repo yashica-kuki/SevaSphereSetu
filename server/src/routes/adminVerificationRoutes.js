@@ -8,6 +8,7 @@ import {
   startNGOVerificationReview,
   reviewNGODocument,
   decideNGOVerification,
+  getAdminNGODocumentSignedUrl,
   downloadAdminNGODocument,
 } from "../controllers/adminVerificationController.js";
 
@@ -18,6 +19,9 @@ router.use(protect, authorize("ADMIN"));
 
 // List applications awaiting review, or filter by ?status=VERIFIED
 router.get("/", getAdminVerificationQueue);
+
+// Short-lived signed URL for a private NGO KYC document (admin only).
+router.get("/documents/:documentId/signed-url", getAdminNGODocumentSignedUrl);
 
 // Download a private NGO document.
 router.get("/documents/:documentId/download", downloadAdminNGODocument);

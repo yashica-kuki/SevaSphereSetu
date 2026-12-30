@@ -1,9 +1,12 @@
 
+import jwt from "jsonwebtoken";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
 import { generateToken } from "../utils/jwt.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { defaultCurrencyForCountry, countryName } from "../utils/currency.js";
+import { sendVerificationEmail, sendPasswordResetEmail } from "../services/emailService.js";
 
 // COOKIE_SECURE=false lets Docker/LAN setups served over plain http keep their login cookie.
 const cookieSecure = () =>
@@ -24,6 +27,7 @@ const safeUser = (user) => ({
   email: user.email,
   role: user.role,
   isActive: user.isActive,
+  emailVerified: Boolean(user.emailVerified),
 
   donorProfile: user.donorProfile
     ? {
@@ -59,7 +63,13 @@ export const register = asyncHandler(async (req, res) => {
     organizationName,
     description,
     referralCode,
+    countryCode: rawCountryCode,
+    currency: rawCurrency,
+    registrationAuthority,
   } = req.body;
+
+  const countryCode = (rawCountryCode || "IN").toUpperCase();
+  const currency = (rawCurrency || defaultCurrencyForCountry(countryCode)).toUpperCase();
 
   const normalizedEmail = email.toLowerCase();
 
@@ -108,6 +118,9 @@ export const register = asyncHandler(async (req, res) => {
           phone,
           city,
           state,
+          countryCode,
+          country: countryName(countryCode),
+          preferredCurrency: currency,
           // Only accept a referral code that belongs to a real donor.
           referredByCode: referralCode
             ? (await tx.donorProfile.findUnique({ where: { referralCode: referralCode.toUpperCase() }, select: { referralCode: true } }))?.referralCode ?? null
@@ -123,6 +136,7 @@ export const register = asyncHandler(async (req, res) => {
               select: { id: true },
             })
           ).id,
+          currency,
         },
       });
     }
@@ -136,6 +150,11 @@ export const register = asyncHandler(async (req, res) => {
           phone,
           city,
           state,
+          countryCode,
+          country: countryName(countryCode),
+          payoutCurrency: currency,
+          // Only meaningful outside India (Indian NGOs give DARPAN / 12A / 80G details on their profile).
+          registrationAuthority: countryCode !== "IN" ? registrationAuthority || null : null,
         },
       });
     }
@@ -274,4 +293,93 @@ export const changePassword = asyncHandler(async (req, res) => {
   await prisma.user.update({ where: { id: user.id }, data: { password: await hashPassword(newPassword) } });
   await prisma.auditLog.create({ data: { actorId: user.id, action: "PASSWORD_CHANGED", entity: "User", entityId: user.id, ipAddress: req.ip } });
   res.json({ success: true, message: "Password updated" });
+});
+
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET is not configured");
+  return secret;
+};
+
+const clientBaseUrl = () => (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "");
+
+// POST /api/auth/send-verification — send email verification link to current user
+export const sendEmailVerification = asyncHandler(async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!user) return res.status(404).json({ success: false, message: "User not found" });
+  if (user.emailVerified) {
+    return res.json({ success: true, message: "Email address is already verified." });
+  }
+  const token = jwt.sign(
+    { sub: user.id, email: user.email, purpose: "EMAIL_VERIFY" },
+    getJwtSecret(),
+    { expiresIn: "24h" }
+  );
+  const verifyUrl = `${clientBaseUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+  await sendVerificationEmail({ to: user.email, name: user.name, verifyUrl });
+  res.json({ success: true, message: "Verification email sent." });
+});
+
+// POST /api/auth/verify-email — verify email token
+export const verifyEmail = asyncHandler(async (req, res) => {
+  const { token } = req.body;
+  let payload;
+  try {
+    payload = jwt.verify(token, getJwtSecret());
+  } catch {
+    return res.status(400).json({ success: false, message: "Invalid or expired verification link." });
+  }
+  if (payload?.purpose !== "EMAIL_VERIFY" || !payload?.sub) {
+    return res.status(400).json({ success: false, message: "Invalid verification token." });
+  }
+  const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+  if (!user || user.email !== payload.email) {
+    return res.status(400).json({ success: false, message: "Invalid verification token." });
+  }
+  if (!user.emailVerified) {
+    await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    await prisma.auditLog.create({ data: { actorId: user.id, action: "EMAIL_VERIFIED", entity: "User", entityId: user.id, ipAddress: req.ip } });
+  }
+  res.json({ success: true, message: "Email address verified successfully." });
+});
+
+// POST /api/auth/forgot-password — always responds 200 to prevent account enumeration
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const email = req.body.email.toLowerCase();
+  const genericMessage = "If an account exists for that email, a password reset link has been sent.";
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.isActive) {
+    return res.json({ success: true, message: genericMessage });
+  }
+  // Signing with the user's current password hash makes the token strictly single-use.
+  const token = jwt.sign(
+    { sub: user.id, purpose: "PASSWORD_RESET" },
+    `${getJwtSecret()}:${user.password}`,
+    { expiresIn: "30m" }
+  );
+  const resetUrl = `${clientBaseUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+  await sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+  await prisma.auditLog.create({ data: { actorId: user.id, action: "PASSWORD_RESET_REQUESTED", entity: "User", entityId: user.id, ipAddress: req.ip } });
+  res.json({ success: true, message: genericMessage });
+});
+
+// POST /api/auth/reset-password — validate single-use reset token and update password
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { token, newPassword } = req.body;
+  const decoded = jwt.decode(token);
+  if (!decoded || decoded.purpose !== "PASSWORD_RESET" || !decoded.sub) {
+    return res.status(400).json({ success: false, message: "Invalid or expired password reset link." });
+  }
+  const user = await prisma.user.findUnique({ where: { id: decoded.sub } });
+  if (!user || !user.isActive) {
+    return res.status(400).json({ success: false, message: "Invalid or expired password reset link." });
+  }
+  try {
+    jwt.verify(token, `${getJwtSecret()}:${user.password}`);
+  } catch {
+    return res.status(400).json({ success: false, message: "Invalid or expired password reset link." });
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { password: await hashPassword(newPassword) } });
+  await prisma.auditLog.create({ data: { actorId: user.id, action: "PASSWORD_RESET_COMPLETED", entity: "User", entityId: user.id, ipAddress: req.ip } });
+  res.json({ success: true, message: "Password has been reset successfully. You can now log in." });
 });

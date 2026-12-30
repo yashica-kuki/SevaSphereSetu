@@ -1,14 +1,15 @@
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import { minorToMajorNumber } from "../utils/currency.js";
 
 const getNGOForUser = (userId) =>
   prisma.nGOProfile.findUnique({
     where: { userId },
-    select: { id: true },
+    select: { id: true, payoutCurrency: true },
   });
 
-const toRupees = (paise) =>
-  paise == null ? 0 : Number(paise) / 100;
+const toMajor = (minor, currency) =>
+  minor == null ? 0 : minorToMajorNumber(minor, currency);
 
 const serializeAllocation = (allocation) => {
   const donation = allocation.donation;
@@ -20,8 +21,18 @@ const serializeAllocation = (allocation) => {
     donationId: donation.id,
     donationDate: donation.createdAt,
     donationStatus: donation.status,
-    donationAmount: toRupees(donation.amountPaise),
-    allocatedAmount: toRupees(allocation.amountPaise),
+    donationAmount: toMajor(donation.amountPaise, allocation.currency),
+    donationCurrency: allocation.currency,
+    // What the donor paid for this NGO, the platform fee and tax taken, and what the NGO actually receives.
+    grossAmount: toMajor(allocation.grossAmountPaise || allocation.amountPaise, allocation.currency),
+    platformFee: toMajor(allocation.platformFeePaise, allocation.currency),
+    feeTax: toMajor(allocation.feeGstPaise, allocation.currency),
+    feeTaxLabel: allocation.feeTaxLabel,
+    feeRatePercent: allocation.feeRateBps / 100,
+    donorCoveredFee: donation.coverFee,
+    allocatedAmount: toMajor(allocation.netNgoAmountNgoMinor, allocation.ngoCurrency),
+    currency: allocation.ngoCurrency,
+    fxRate: allocation.ngoCurrency === allocation.currency ? null : allocation.fxRate.toString(),
     allocationStatus: allocation.status,
     matchScore: allocation.matchScore,
     reason: allocation.reason,
@@ -48,6 +59,7 @@ export const getNGODonations = asyncHandler(async (req, res) => {
         select: {
           id: true,
           amountPaise: true,
+          coverFee: true,
           status: true,
           isAnonymous: true,
           createdAt: true,
@@ -69,21 +81,26 @@ export const getNGODonations = asyncHandler(async (req, res) => {
 
   const data = allocations.map(serializeAllocation);
 
-  const totalAllocatedPaise = allocations
+  // Totals are in the NGO's current payout currency (older allocations in another currency are listed but not summed).
+  const cur = ngo.payoutCurrency;
+  const inCur = allocations.filter((item) => item.ngoCurrency === cur);
+  const net = (item) => item.netNgoAmountNgoMinor;
+
+  const totalAllocatedPaise = inCur
     .filter(
       (item) =>
         item.status === "APPROVED" ||
         item.status === "COMPLETED"
     )
-    .reduce((sum, item) => sum + item.amountPaise, 0n);
+    .reduce((sum, item) => sum + net(item), 0n);
 
-  const completedPaise = allocations
+  const completedPaise = inCur
     .filter((item) => item.status === "COMPLETED")
-    .reduce((sum, item) => sum + item.amountPaise, 0n);
+    .reduce((sum, item) => sum + net(item), 0n);
 
-  const proposedPaise = allocations
+  const proposedPaise = inCur
     .filter((item) => item.status === "PROPOSED")
-    .reduce((sum, item) => sum + item.amountPaise, 0n);
+    .reduce((sum, item) => sum + net(item), 0n);
 
   const uniqueDonationIds = new Set(
     allocations.map((item) => item.donationId)
@@ -95,9 +112,10 @@ export const getNGODonations = asyncHandler(async (req, res) => {
     stats: {
       totalDonations: uniqueDonationIds.size,
       totalAllocations: allocations.length,
-      totalAllocated: toRupees(totalAllocatedPaise),
-      completedAmount: toRupees(completedPaise),
-      proposedAmount: toRupees(proposedPaise),
+      currency: cur,
+      totalAllocated: toMajor(totalAllocatedPaise, cur),
+      completedAmount: toMajor(completedPaise, cur),
+      proposedAmount: toMajor(proposedPaise, cur),
     },
   });
 });
@@ -117,7 +135,7 @@ export const getNGOPayouts = asyncHandler(async (req, res) => {
 
   const data = payouts.map((payout) => ({
     id: payout.id,
-    amount: toRupees(payout.amountPaise),
+    amount: toMajor(payout.amountPaise, payout.currency),
     currency: payout.currency,
     status: payout.status,
     reference: payout.reference,
@@ -125,15 +143,17 @@ export const getNGOPayouts = asyncHandler(async (req, res) => {
     createdAt: payout.createdAt,
   }));
 
+  const cur = ngo.payoutCurrency;
   const totalCompletedPaise = payouts
-    .filter((payout) => payout.status === "COMPLETED")
+    .filter((payout) => payout.currency === cur && payout.status === "COMPLETED")
     .reduce((sum, payout) => sum + payout.amountPaise, 0n);
 
   const totalPendingPaise = payouts
     .filter(
       (payout) =>
-        payout.status === "REQUESTED" ||
-        payout.status === "PROCESSING"
+        payout.currency === cur &&
+        (payout.status === "REQUESTED" ||
+        payout.status === "PROCESSING")
     )
     .reduce((sum, payout) => sum + payout.amountPaise, 0n);
 
@@ -142,8 +162,9 @@ export const getNGOPayouts = asyncHandler(async (req, res) => {
     data,
     stats: {
       totalPayouts: payouts.length,
-      completedAmount: toRupees(totalCompletedPaise),
-      pendingAmount: toRupees(totalPendingPaise),
+      currency: cur,
+      completedAmount: toMajor(totalCompletedPaise, cur),
+      pendingAmount: toMajor(totalPendingPaise, cur),
     },
   });
 });

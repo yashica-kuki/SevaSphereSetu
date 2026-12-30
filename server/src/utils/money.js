@@ -1,45 +1,33 @@
-// All INR amounts are integer paise (BigInt). Never use floating point for money.
+// Money is always an integer count of minor units (BigInt) plus a currency code. Never use floating point for money.
+// "Paise" in names is historical: it means minor units of the row's currency (cents, yen, ...). Default currency is INR.
+import { MoneyError } from "./moneyError.js";
+import { majorToMinor, minorToMajorNumber, minorToMajorString, formatMoney } from "./currency.js";
 
-export class MoneyError extends Error {
-  constructor(message) {
-    super(message);
-    this.statusCode = 400;
-  }
-}
+export { MoneyError };
 
-/** Parse a rupee string/number such as "1250.50" into BigInt paise without floats. */
-export const rupeesToPaise = (value) => {
-  if (value === null || value === undefined || value === "") {
-    throw new MoneyError("Amount is required");
-  }
-  const text = String(value).trim();
-  if (!/^\d{1,12}(\.\d{1,2})?$/.test(text)) {
-    throw new MoneyError("Amount must be a positive number with at most 2 decimals");
-  }
-  const [whole, fraction = ""] = text.split(".");
-  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-};
+/** Parse a major-unit string/number such as "1250.50" into BigInt minor units without floats. */
+export const rupeesToPaise = (value, currency = "INR") => majorToMinor(value, currency);
 
-export const optionalRupeesToPaise = (value) =>
-  value === null || value === undefined || value === "" ? null : rupeesToPaise(value);
+export const optionalRupeesToPaise = (value, currency = "INR") =>
+  value === null || value === undefined || value === "" ? null : rupeesToPaise(value, currency);
 
 export const toBigInt = (value) => (typeof value === "bigint" ? value : BigInt(value));
 
 export const minBig = (...values) => values.reduce((a, b) => (b < a ? b : a));
 export const maxBig = (...values) => values.reduce((a, b) => (b > a ? b : a));
 
-/** Presentation helper: { paise: "12050", rupees: 120.5 } (rupees is display-only). */
-export const toAmount = (paise) => {
-  const value = paise == null ? 0n : toBigInt(paise);
-  return { paise: value.toString(), rupees: Number(value) / 100 };
+/**
+ * Presentation helper: { paise: "12050", rupees: 120.5, currency: "INR", value: "120.50" }.
+ * `paise`/`rupees` keep their old names so existing clients keep working; they mean minor/major units of `currency`.
+ * `rupees` is display-only; `value` is the exact decimal string.
+ */
+export const toAmount = (minor, currency = "INR") => {
+  const value = minor == null ? 0n : toBigInt(minor);
+  return { paise: value.toString(), rupees: minorToMajorNumber(value, currency), currency, value: minorToMajorString(value, currency) };
 };
 
-export const formatInr = (paise) => {
-  const value = toBigInt(paise ?? 0n);
-  const whole = value / 100n;
-  const frac = (value % 100n).toString().padStart(2, "0");
-  return `₹${whole.toLocaleString("en-IN")}.${frac}`;
-};
+export const formatInr = (paise) => formatMoney(paise ?? 0n, "INR", "en-IN");
+export { formatMoney };
 
 /**
  * Split `total` paise across weights using the largest-remainder method.

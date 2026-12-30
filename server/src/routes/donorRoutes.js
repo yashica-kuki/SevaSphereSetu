@@ -1,9 +1,11 @@
 import express from "express";
 import { protect, authorize } from "../middleware/authMiddleware.js";
+import { agentLimiter } from "../middleware/rateLimiters.js";
 import * as donor from "../controllers/donorController.js";
 import * as agent from "../controllers/agentController.js";
 import * as schedule from "../controllers/scheduleController.js";
 import * as paypal from "../controllers/paypalController.js";
+import * as razorpay from "../controllers/razorpayController.js";
 import * as grids from "../controllers/gridControllers.js";
 
 const router = express.Router();
@@ -29,7 +31,9 @@ router.post("/policy/revoke", donor.changePolicyState("revoke"));
 
 router.get("/wallet", donor.getWallet);
 router.post("/wallet/topup", donor.topUpWallet);
+router.put("/wallet/currency", donor.updateCurrency);
 
+router.use("/agent", agentLimiter);
 router.post("/agent/preview", agent.previewAllocation);
 router.post("/agent/execute", agent.executeAllocationRequest);
 router.get("/agent/executions", agent.listExecutions);
@@ -57,5 +61,10 @@ router.post("/paypal/create-order", paypal.createOrder);
 router.post("/paypal/capture-order", paypal.captureOrder);
 router.post("/paypal/cancel-order", paypal.cancelOrder);
 router.post("/paypal/fail-order", paypal.failOrder);
+
+// Razorpay Checkout + Route (INR linked-account split) — separate from PayPal USD.
+router.get("/razorpay/config", razorpay.getConfig);
+router.post("/razorpay/create-order", razorpay.createOrder);
+router.post("/razorpay/verify-payment", razorpay.verifyPayment);
 
 export default router;

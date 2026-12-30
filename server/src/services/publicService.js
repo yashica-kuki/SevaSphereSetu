@@ -32,6 +32,9 @@ const PRIVATE_NGO_FIELDS = {
   submittedAt: true,
   userId: true,
   registrationNumber: true,
+  // payout wiring is never public
+  razorpayAccountId: true,
+  payoutProvider: true,
 };
 
 // Only published reports are public: NGO-submitted or admin-reviewed (never drafts).
@@ -121,6 +124,7 @@ export const getPublicNGOs = async ({
   search,
   city,
   cause,
+  country,
   page = 1,
   limit = 12,
 }) => {
@@ -165,6 +169,8 @@ export const getPublicNGOs = async ({
       },
     };
   }
+
+  if (country && /^[A-Za-z]{2}$/.test(country)) where.countryCode = country.toUpperCase();
 
   const skip = (page - 1) * limit;
 
@@ -244,7 +250,9 @@ export const getPublicImpactStats = async () => {
 
     prisma.donation.count(),
 
-    prisma.donation.aggregate({
+    // Donations can be in many currencies, so totals are grouped by currency instead of added together.
+    prisma.donation.groupBy({
+      by: ["currency"],
       _sum: {
         amountPaise: true,
       },
@@ -260,7 +268,9 @@ export const getPublicImpactStats = async () => {
     verifiedNGOs,
     activeCauses,
     donationCount,
-    totalDonatedPaise: donationTotal._sum.amountPaise || 0n,
+    // INR total kept under its old name for existing clients; the per-currency breakdown is in totalDonatedByCurrency.
+    totalDonatedPaise: donationTotal.find((r) => r.currency === "INR")?._sum.amountPaise || 0n,
+    totalDonatedByCurrency: donationTotal.map((r) => ({ currency: r.currency, minor: r._sum.amountPaise || 0n })),
     impactReportCount,
   };
 };
@@ -294,4 +304,64 @@ export const getPublicImpactReports = async (limit = 12) => {
   });
 
   return toJSONSafe(reports);
+};
+
+/**
+ * Community map: where the verified NGOs and (anonymous) donors are.
+ * Privacy: donors are never named. Each country only reports how many donors there are, and a city is only
+ * shown when at least MIN_GROUP donors share it, so nobody can be singled out. Inactive users are excluded.
+ */
+const MIN_GROUP = 3;
+export const getCommunityMap = async () => {
+  const [ngos, donors] = await Promise.all([
+    prisma.nGOProfile.findMany({
+      where: { status: "VERIFIED", user: { isActive: true } },
+      select: {
+        id: true, organizationName: true, city: true, state: true, countryCode: true, logoUrl: true,
+        causes: { select: { cause: { select: { name: true } } } },
+      },
+      orderBy: { organizationName: "asc" },
+    }),
+    prisma.donorProfile.findMany({
+      where: { user: { isActive: true } },
+      select: { countryCode: true, city: true },
+    }),
+  ]);
+
+  const countries = new Map();
+  const bucket = (code) => {
+    const c = String(code || "").toUpperCase();
+    if (!countries.has(c)) countries.set(c, { code: c, ngos: [], donorCount: 0, donorCities: new Map() });
+    return countries.get(c);
+  };
+  for (const n of ngos) {
+    bucket(n.countryCode).ngos.push({
+      id: n.id,
+      name: n.organizationName,
+      city: n.city || null,
+      state: n.state || null,
+      logoUrl: n.logoUrl || null,
+      causes: n.causes.map((x) => x.cause.name),
+    });
+  }
+  for (const d of donors) {
+    const b = bucket(d.countryCode);
+    b.donorCount += 1;
+    const city = (d.city || "").trim();
+    if (city) b.donorCities.set(city, (b.donorCities.get(city) || 0) + 1);
+  }
+
+  const list = [...countries.values()].map((c) => ({
+    code: c.code,
+    ngoCount: c.ngos.length,
+    donorCount: c.donorCount,
+    ngos: c.ngos,
+    // Only cities with a safe group size are listed; the rest stay inside the country total.
+    donorCities: [...c.donorCities.entries()].filter(([, n]) => n >= MIN_GROUP).map(([city, count]) => ({ city, count })).sort((a, b) => b.count - a.count),
+  })).sort((a, b) => b.ngoCount + b.donorCount - (a.ngoCount + a.donorCount));
+
+  return {
+    countries: list,
+    totals: { ngos: ngos.length, donors: donors.length, countries: list.length },
+  };
 };

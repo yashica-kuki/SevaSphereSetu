@@ -1,17 +1,38 @@
 import { prisma } from "../config/prisma.js";
 import { HttpError, badRequest } from "../utils/httpError.js";
-import { toAmount } from "../utils/money.js";
+import { toAmount, formatMoney } from "../utils/money.js";
+import { currencyExponent, convertMinor, assertCurrency } from "../utils/currency.js";
+import { getRate } from "./fxService.js";
 
 /**
- * Simulated INR wallet. All values are BigInt paise.
+ * Simulated wallet in the donor's currency (default INR). All values are BigInt minor units of wallet.currency.
  * balancePaise  = total funds in wallet
  * reservedPaise = funds held for in-flight donations
  * available     = balance - reserved
  * Ledger rows are append-only (never updated or deleted).
  */
 
-export const MAX_TOPUP_PAISE = 10_000_000n; // ₹1,00,000 per simulated top-up
-export const MIN_TOPUP_PAISE = 100n; // ₹1
+export const MAX_TOPUP_PAISE = 10_000_000n; // ₹1,00,000 per simulated top-up (INR)
+export const MIN_TOPUP_PAISE = 100n; // ₹1 (INR)
+
+/**
+ * Demo top-up limits for any currency: at least one whole unit; at most the equivalent of ₹1,00,000
+ * (rounded down to a whole number of major units). Falls back to a fixed 1,000 units if rates are unavailable.
+ */
+export const topUpLimits = async (currency) => {
+  const cur = assertCurrency(currency);
+  const unit = 10n ** BigInt(currencyExponent(cur));
+  if (cur === "INR") return { min: MIN_TOPUP_PAISE, max: MAX_TOPUP_PAISE };
+  let max;
+  try {
+    const rate = await getRate("INR", cur);
+    max = convertMinor(MAX_TOPUP_PAISE, "INR", cur, rate.scaled, "floor");
+    max = (max / unit) * unit;
+  } catch {
+    max = 1000n * unit;
+  }
+  return { min: unit, max: max < unit ? unit : max };
+};
 
 export const lockWallet = async (tx, walletId) => {
   const rows = await tx.$queryRaw`SELECT "id" FROM "WalletAccount" WHERE "id" = ${walletId}::uuid FOR UPDATE`;
@@ -49,27 +70,31 @@ const scopedKey = (walletId, key) => (key ? `${walletId}:${key}` : null);
 
 export const serializeWallet = (wallet) => ({
   currency: wallet.currency,
-  total: toAmount(wallet.balancePaise),
-  reserved: toAmount(wallet.reservedBalancePaise),
-  available: toAmount(available(wallet)),
+  total: toAmount(wallet.balancePaise, wallet.currency),
+  reserved: toAmount(wallet.reservedBalancePaise, wallet.currency),
+  available: toAmount(available(wallet), wallet.currency),
   simulated: true,
 });
 
-export const serializeLedger = (e) => ({
+/** NOTE: pass the wallet currency explicitly; do not use as a bare `.map(serializeLedger)` callback. */
+export const serializeLedger = (e, currency = "INR") => ({
   id: e.id,
   type: e.type,
-  amount: toAmount(e.amountPaise),
-  balanceAfter: toAmount(e.balanceAfterPaise),
-  reservedAfter: toAmount(e.reservedAfterPaise),
+  amount: toAmount(e.amountPaise, currency),
+  balanceAfter: toAmount(e.balanceAfterPaise, currency),
+  reservedAfter: toAmount(e.reservedAfterPaise, currency),
   description: e.description,
   referenceId: e.referenceId,
   createdAt: e.createdAt,
 });
 
 /** Add simulated funds. Safe to retry with the same idempotencyKey. */
-export const topUp = async ({ walletId, amountPaise, idempotencyKey, description = "Simulated wallet top-up (demo)" }) => {
-  if (amountPaise < MIN_TOPUP_PAISE || amountPaise > MAX_TOPUP_PAISE) {
-    throw badRequest("Top-up must be between ₹1 and ₹1,00,000");
+export const topUp = async ({ walletId, amountPaise, idempotencyKey, description = "Simulated wallet top-up (demo)", skipLimits = false }) => {
+  const walletInfo = await prisma.walletAccount.findUnique({ where: { id: walletId }, select: { currency: true } });
+  if (!walletInfo) throw new HttpError(404, "Wallet not found");
+  const limits = skipLimits ? null : await topUpLimits(walletInfo.currency);
+  if (limits && (amountPaise < limits.min || amountPaise > limits.max)) {
+    throw badRequest(`Top-up must be between ${formatMoney(limits.min, walletInfo.currency)} and ${formatMoney(limits.max, walletInfo.currency)}`);
   }
   if (!idempotencyKey) throw badRequest("An idempotency key is required");
   const key = scopedKey(walletId, `topup:${idempotencyKey}`);
@@ -189,7 +214,27 @@ export const getDonorContext = async (userId) => {
   });
   if (!donor) throw new HttpError(404, "Donor profile not found");
   if (!donor.walletAccount) {
-    donor.walletAccount = await prisma.walletAccount.create({ data: { donorId: donor.id } });
+    donor.walletAccount = await prisma.walletAccount.create({ data: { donorId: donor.id, currency: donor.preferredCurrency || "INR" } });
   }
   return donor;
+};
+
+/**
+ * Change the donor's currency. Only allowed while the wallet has never been used, because limits, budgets and
+ * history are all stored in the wallet currency and must not be mixed.
+ */
+export const setDonorCurrency = async (donorId, currency) => {
+  const cur = assertCurrency(currency);
+  return prisma.$transaction(async (tx) => {
+    const wallet = await tx.walletAccount.findUnique({ where: { donorId } });
+    if (wallet) {
+      if (wallet.currency === cur) return wallet;
+      const used = await tx.walletLedger.count({ where: { walletId: wallet.id } });
+      const donations = await tx.donation.count({ where: { donorId } });
+      if (used > 0 || donations > 0) throw new HttpError(409, "Your wallet currency can't be changed after it has been used. Contact support to open a new wallet.");
+      await tx.walletAccount.update({ where: { id: wallet.id }, data: { currency: cur } });
+    }
+    await tx.donorProfile.update({ where: { id: donorId }, data: { preferredCurrency: cur } });
+    return tx.walletAccount.findUnique({ where: { donorId } });
+  });
 };

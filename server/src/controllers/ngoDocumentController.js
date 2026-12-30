@@ -1,14 +1,18 @@
 
+import { allowedDocumentTypesFor } from "../utils/kyc.js";
 import path from "path";
-import fs from "fs/promises";
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import {
+  downloadPrivateKycDocument,
+  uploadPrivateKycDocument,
+} from "../services/storageService.js";
 
-const uploadDirectory = path.resolve(
-  process.cwd(),
-  "private_uploads",
-  "ngo-documents"
-);
+const mimeToExt = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+};
 
 const getNGO = async (userId) => {
   return prisma.nGOProfile.findUnique({
@@ -62,26 +66,29 @@ export const uploadNGODocumentFile = asyncHandler(async (req, res) => {
 
   const { type } = req.body;
 
-  const allowedTypes = [
-    "REGISTRATION_CERTIFICATE",
-    "TAX_CERTIFICATE",
-    "PAN_CARD",
-    "BANK_PROOF",
-    "OTHER",
-  ];
+  const allowedTypes = allowedDocumentTypesFor(ngo.countryCode);
 
   if (!allowedTypes.includes(type)) {
-    await fs.unlink(req.file.path).catch(() => {});
     res.status(400);
     throw new Error("Invalid document type.");
   }
+
+  const extension =
+    mimeToExt[req.file.mimetype] ||
+    path.extname(req.file.originalname).toLowerCase();
+
+  const storageKey = await uploadPrivateKycDocument(req.file.buffer, {
+    ngoId: ngo.id,
+    extension,
+    mimeType: req.file.mimetype,
+  });
 
   const document = await prisma.nGODocument.create({
     data: {
       ngoId: ngo.id,
       type,
       fileName: path.basename(req.file.originalname),
-      fileUrl: req.file.filename,
+      fileUrl: storageKey,
       fileSize: req.file.size,
       mimeType: req.file.mimetype,
       reviewStatus: "PENDING",
@@ -116,21 +123,20 @@ export const downloadNGODocument = asyncHandler(async (req, res) => {
     throw new Error("Document not found.");
   }
 
-  const safeFileName = path.basename(document.fileUrl);
+  const buffer = await downloadPrivateKycDocument(document.fileUrl);
+  const safeName = (document.fileName || "ngo-document").replace(
+    /[^\w.\- ]/g,
+    "_"
+  );
 
-  if (!safeFileName || safeFileName !== document.fileUrl) {
-    res.status(400);
-    throw new Error("Invalid document storage reference.");
-  }
-
-  const filePath = path.join(uploadDirectory, safeFileName);
-
-  try {
-    await fs.access(filePath);
-  } catch {
-    res.status(404);
-    throw new Error("Stored document file not found.");
-  }
-
-  res.download(filePath, document.fileName);
+  res.setHeader(
+    "Content-Type",
+    document.mimeType || "application/octet-stream"
+  );
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${safeName}"`
+  );
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(buffer);
 });

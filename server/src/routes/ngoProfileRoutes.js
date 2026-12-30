@@ -20,6 +20,7 @@ import {
 } from "../controllers/ngoInitiativeController.js";
 
 import {
+  updateNGOProfileSchema,
   updateNGOCausesSchema,
   createNGOInitiativeSchema,
   updateNGOInitiativeSchema,
@@ -28,6 +29,7 @@ import {
 import {
   getNGOProfile,
   updateNGOProfile,
+  uploadNGOLogo,
 } from "../controllers/ngoProfileController.js";
 
 import {
@@ -36,6 +38,7 @@ import {
 } from "../controllers/ngoVerificationController.js";
 
 import evidenceUpload from "../middleware/evidenceUpload.js";
+import ngoLogoUpload from "../middleware/ngoLogoUpload.js";
 import * as impact from "../controllers/ngoImpactController.js";
 import * as grids from "../controllers/gridControllers.js";
 
@@ -44,6 +47,8 @@ const router = express.Router();
 router.use(protect, authorize("NGO"));
 
 router.get("/profile", getNGOProfile);
+router.patch("/profile", validate(updateNGOProfileSchema), updateNGOProfile);
+router.post("/profile/logo", ngoLogoUpload.single("logo"), uploadNGOLogo);
 
 router.get("/causes", getNGOCauses);
 router.put("/causes", validate(updateNGOCausesSchema), updateNGOCauses);

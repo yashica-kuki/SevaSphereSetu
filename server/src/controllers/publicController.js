@@ -1,3 +1,5 @@
+import { minorToMajorString, SUPPORTED_CURRENCIES, currencyExponent, listCountries } from "../utils/currency.js";
+import { fxStatus } from "../services/fxService.js";
 import {
   getPublicCauses,
   getPublicCauseBySlug,
@@ -5,6 +7,7 @@ import {
   getPublicNGOById,
   getPublicImpactStats,
   getPublicImpactReports,
+  getCommunityMap,
 } from "../services/publicService.js";
 
 export const listCauses = async (req, res, next) => {
@@ -56,6 +59,7 @@ export const listNGOs = async (req, res, next) => {
       search: req.query.search?.trim(),
       city: req.query.city?.trim(),
       cause: req.query.cause?.trim(),
+      country: req.query.country?.trim(),
       page,
       limit,
     });
@@ -102,6 +106,7 @@ export const getImpactOverview = async (req, res, next) => {
         stats: {
           ...stats,
           totalDonatedPaise: stats.totalDonatedPaise.toString(),
+          totalDonatedByCurrency: stats.totalDonatedByCurrency.map((r) => ({ currency: r.currency, minor: r.minor.toString(), value: minorToMajorString(r.minor, r.currency) })),
         },
         stories,
       },
@@ -120,6 +125,33 @@ export const listImpactStories = async (req, res, next) => {
       success: true,
       data: stories,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+/** Currencies the platform supports (code, name, decimal places) so signup forms can offer them. */
+export const listCurrencies = (req, res) => {
+  let names;
+  try { names = new Intl.DisplayNames(["en"], { type: "currency" }); } catch { names = null; }
+  res.json({
+    success: true,
+    data: SUPPORTED_CURRENCIES.map((code) => ({ code, name: names?.of(code) ?? code, decimals: currencyExponent(code) })),
+  });
+};
+
+/** How fresh the exchange rates are, for "rates as of ..." notes in the UI. */
+export const getFxStatus = async (req, res, next) => {
+  try { res.json({ success: true, data: await fxStatus() }); } catch (error) { next(error); }
+};
+
+/** Countries for signup / NGO forms, with the default currency for each. */
+export const listCountriesHandler = (req, res) => res.json({ success: true, data: listCountries() });
+
+export const communityMap = async (req, res, next) => {
+  try {
+    const data = await getCommunityMap();
+    res.set("Cache-Control", "public, max-age=300");
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

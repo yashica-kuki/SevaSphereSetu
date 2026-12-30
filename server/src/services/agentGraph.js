@@ -3,10 +3,12 @@ import { prisma } from "../config/prisma.js";
 import { evaluateNgo } from "./matchingCore.js";
 import { allocateFunds } from "./allocationEngine.js";
 import { interpretIntent, explainMatches, explainExecution } from "./aiService.js";
-import { executeAllocation, ExecutionError } from "./donationExecutionService.js";
+import { executeAllocation, ExecutionError, loadPricingContext, priceAllocations } from "./donationExecutionService.js";
+import { getRate } from "./fxService.js";
+import { convertMinor } from "../utils/currency.js";
 import { validateDraftPolicy, spentThisMonth } from "./policyService.js";
 import { available } from "./walletService.js";
-import { formatInr } from "../utils/money.js";
+import { formatMoney } from "../utils/money.js";
 
 export const WORKFLOW_NAME = "sevakarma-allocation";
 export const NODES = [
@@ -22,13 +24,14 @@ export const NODES = [
 /* Graph state. `error` short-circuits to FAILED; the LLM only ever fills
    `intent`, `reasons` and `explanation` — never money or eligibility. */
 const State = Annotation.Root({
-  ctx: Annotation(),            // { donor, wallet, policy, executionId, dryRun, idempotencyKey, trigger, scheduleId, requestedPaise, intentText, causeIds, budgetCapPaise }
+  ctx: Annotation(),            // { donor, wallet, policy, executionId, dryRun, idempotencyKey, trigger, scheduleId, requestedPaise, intentText, causeIds, budgetCapPaise, coverFee }
   causes: Annotation(),
   intent: Annotation(),
   ngos: Annotation(),
   evaluations: Annotation(),
   allocation: Annotation(),
   validation: Annotation(),
+  pricing: Annotation(),        // fee / tax / net / FX per allocation line (see donationExecutionService.priceAllocations)
   donation: Annotation(),
   reasons: Annotation(),
   explanation: Annotation(),
@@ -95,16 +98,20 @@ const requestUnderstanding = async (state) => {
   };
 };
 
-const ngoMatching = async () => {
+const ngoMatching = async (state) => {
+  const walletCurrency = state.ctx.wallet.currency;
   const rows = await prisma.nGOProfile.findMany({
     where: { status: "VERIFIED", user: { isActive: true } },
     select: {
-      id: true, organizationName: true, status: true, description: true, minimumDonationPaise: true,
+      id: true, organizationName: true, status: true, description: true, minimumDonationPaise: true, countryCode: true, payoutCurrency: true,
       user: { select: { isActive: true } },
       causes: { select: { cause: { select: { id: true, name: true, slug: true } } } },
       impactReports: { select: { status: true, verificationLevel: true, evidence: { select: { id: true }, take: 1 } } },
     },
   });
+  // NGO minimum donations are stored in each NGO's own currency; compare them in the donor's currency.
+  const toWallet = new Map();
+  for (const c of new Set(rows.filter((r) => r.minimumDonationPaise).map((r) => r.payoutCurrency))) toWallet.set(c, await getRate(c, walletCurrency));
   const ngos = rows.map((n) => {
     const published = n.impactReports.filter((r) => r.status === "SUBMITTED" || r.status === "REVIEWED");
     return {
@@ -113,7 +120,11 @@ const ngoMatching = async () => {
       description: n.description,
       status: n.status,
       userActive: n.user.isActive,
-      minimumDonationPaise: n.minimumDonationPaise,
+      minimumDonationPaise: n.minimumDonationPaise
+        ? convertMinor(n.minimumDonationPaise, n.payoutCurrency, walletCurrency, toWallet.get(n.payoutCurrency).scaled, "ceil")
+        : null,
+      countryCode: n.countryCode,
+      payoutCurrency: n.payoutCurrency,
       causes: n.causes.map((c) => c.cause),
       reportStats: {
         submitted: published.length,
@@ -190,7 +201,7 @@ const deterministicAllocation = async (state) => {
   });
   return {
     update: { allocation: { ...result, allocations } },
-    input: { requested: formatInr(ctx.requestedPaise) },
+    input: { requested: formatMoney(ctx.requestedPaise, ctx.wallet.currency), coverFee: Boolean(ctx.coverFee) },
     output: { allocations: allocations.map((a) => ({ ngoId: a.ngoId, amountPaise: a.amountPaise })), totalPaise: result.totalPaise, message: result.message },
   };
 };
@@ -211,15 +222,25 @@ const authorizationValidation = async (state) => {
   });
   add("POLICY_VALID", problems.length === 0, problems[0] ?? "Policy limits are consistent");
 
+  // Price the allocation (platform fee, tax on the fee, FX). Budget and wallet checks use what actually leaves the wallet.
+  const cur = ctx.wallet.currency;
+  const money = (v) => formatMoney(v, cur);
+  let pricing = { lines: [], totalGrossPaise: 0n, totalFeePaise: 0n };
+  if (allocation.allocations.length) {
+    const pctx = await loadPricingContext(prisma, { allocations: allocation.allocations, walletCurrency: cur });
+    pricing = priceAllocations({ allocations: allocation.allocations, coverFee: Boolean(ctx.coverFee), walletCurrency: cur, ngoById: pctx.ngoById, rateByCurrency: pctx.rateByCurrency });
+  }
+  const outflow = pricing.totalGrossPaise;
+
   const spent = await spentThisMonth(prisma, ctx.donor.id);
-  const withinBudget = !ctx.policy.monthlyLimitPaise || spent + allocation.totalPaise <= ctx.policy.monthlyLimitPaise;
-  add("BUDGET", withinBudget, `Spent this month ${formatInr(spent)} + ${formatInr(allocation.totalPaise)} vs limit ${ctx.policy.monthlyLimitPaise ? formatInr(ctx.policy.monthlyLimitPaise) : "none"}`);
+  const withinBudget = !ctx.policy.monthlyLimitPaise || spent + outflow <= ctx.policy.monthlyLimitPaise;
+  add("BUDGET", withinBudget, `Spent this month ${money(spent)} + ${money(outflow)} vs limit ${ctx.policy.monthlyLimitPaise ? money(ctx.policy.monthlyLimitPaise) : "none"}`);
 
   if (ctx.budgetCapPaise != null) {
-    add("SCHEDULE_BUDGET", allocation.totalPaise <= ctx.budgetCapPaise, `Schedule budget remaining ${formatInr(ctx.budgetCapPaise)}`);
+    add("SCHEDULE_BUDGET", outflow <= ctx.budgetCapPaise, `Schedule budget remaining ${money(ctx.budgetCapPaise)}`);
   }
-  const funds = available(ctx.wallet) >= allocation.totalPaise;
-  add("WALLET_FUNDS", funds, `Available ${formatInr(available(ctx.wallet))}, required ${formatInr(allocation.totalPaise)}`);
+  const funds = available(ctx.wallet) >= outflow;
+  add("WALLET_FUNDS", funds, `Available ${money(available(ctx.wallet))}, required ${money(outflow)}${ctx.coverFee ? " (includes the platform fee you chose to cover)" : ""}`);
 
   // Fresh read: NGOs may have been suspended since matching.
   const ids = allocation.allocations.map((a) => a.ngoId);
@@ -238,7 +259,7 @@ const authorizationValidation = async (state) => {
   const failed = checks.filter((c) => !c.ok);
   const ok = hasAllocation && failed.length === 0;
   return {
-    update: { validation: { ok, checks, duplicate, hasAllocation } },
+    update: { validation: { ok, checks, duplicate, hasAllocation }, pricing },
     output: { ok, checks },
   };
 };
@@ -255,6 +276,7 @@ const donationExecution = async (state) => {
     executionId: ctx.executionId,
     scheduleId: ctx.scheduleId ?? null,
     extraBudgetCapPaise: ctx.budgetCapPaise ?? null,
+    coverFee: Boolean(ctx.coverFee),
   });
   return {
     update: { donation },
@@ -266,14 +288,19 @@ const explanation = async (state) => {
   const { allocation, donation, ctx } = state;
   const failedChecks = (state.validation?.checks || []).filter((c) => !c.ok).map((c) => c.detail);
   const reason = !donation && failedChecks.length ? `No donation was made: ${failedChecks.join("; ")}` : null;
+  const cur = ctx.wallet.currency;
+  const pricing = state.pricing;
   const facts = {
     executed: Boolean(donation),
     dryRun: ctx.dryRun,
     message: reason || allocation.message,
-    totalDisplay: formatInr(donation ? donation.amountPaise : allocation.totalPaise),
+    currency: cur,
+    totalDisplay: formatMoney(donation ? donation.amountPaise : pricing?.totalGrossPaise ?? allocation.totalPaise, cur),
+    platformFeeDisplay: formatMoney(donation ? donation.allocations.reduce((s, a) => s + a.platformFeePaise + a.feeGstPaise, 0n) : pricing?.totalFeePaise ?? 0n, cur),
+    donorCoversFee: Boolean(ctx.coverFee),
     allocations: (donation ? donation.allocations : allocation.allocations).map((a) => ({
       ngoName: a.ngo?.organizationName ?? a.ngoName,
-      amountDisplay: formatInr(a.amountPaise),
+      amountDisplay: formatMoney(donation ? a.netNgoAmountPaise : a.amountPaise, cur),
     })),
   };
   const result = await explainExecution({ facts });
@@ -299,7 +326,7 @@ const completed = async (state) => {
     await tx.agentStep.create({ data: { executionId: ctx.executionId, node: "COMPLETED", status: "COMPLETED", output: { outcome: status }, startedAt: new Date(), completedAt: new Date(), durationMs: 0 } });
     await tx.agentExecution.update({
       where: { id: ctx.executionId },
-      data: { status: "COMPLETED", currentNode: "COMPLETED", completedAt: new Date(), output: ser({ outcome: status, allocation: state.allocation, donationId: state.donation?.id ?? null, explanation: state.explanation }) },
+      data: { status: "COMPLETED", currentNode: "COMPLETED", completedAt: new Date(), output: ser({ outcome: status, allocation: state.allocation, pricing: state.pricing, donationId: state.donation?.id ?? null, explanation: state.explanation }) },
     });
   });
   return { status: "COMPLETED" };
@@ -368,7 +395,7 @@ const executionPayload = async (executionId) => {
  */
 export const runAllocationWorkflow = async ({
   donor, wallet, policy, requestedPaise, intentText = "", causeIds = null, dryRun = false,
-  idempotencyKey = null, trigger = "MANUAL", scheduleId = null, budgetCapPaise = null, userId,
+  idempotencyKey = null, trigger = "MANUAL", scheduleId = null, budgetCapPaise = null, userId, coverFee = false,
 }) => {
   const workflow = await ensureWorkflow();
   const execKey = dryRun || !idempotencyKey ? null : `exec:${donor.id}:${idempotencyKey}`;
@@ -398,7 +425,7 @@ export const runAllocationWorkflow = async ({
       data: {
         workflowId: workflow.id, userId, status: "RUNNING", startedAt: new Date(), idempotencyKey: execKey,
         trigger: dryRun ? "PREVIEW" : trigger, scheduleId,
-        input: ser({ requestedPaise, intentText: intentText?.slice(0, 500), dryRun, causeIds }),
+        input: ser({ requestedPaise, intentText: intentText?.slice(0, 500), dryRun, causeIds, coverFee, currency: wallet.currency }),
       },
     });
   } catch (error) {
@@ -408,7 +435,7 @@ export const runAllocationWorkflow = async ({
     throw error;
   }
 
-  const ctx = { donor, wallet, policy, executionId: execution.id, dryRun, idempotencyKey, trigger, scheduleId, requestedPaise, intentText, causeIds, budgetCapPaise };
+  const ctx = { donor, wallet, policy, executionId: execution.id, dryRun, idempotencyKey, trigger, scheduleId, requestedPaise, intentText, causeIds, budgetCapPaise, coverFee };
   let finalState;
   try {
     finalState = await getGraph().invoke({ ctx });

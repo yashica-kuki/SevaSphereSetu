@@ -2,11 +2,7 @@
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
-const requiredDocumentTypes = [
-  "REGISTRATION_CERTIFICATE",
-  "PAN_CARD",
-  "BANK_PROOF",
-];
+import { requiredDocumentTypesFor } from "../utils/kyc.js";
 
 const requiredProfileFields = [
   "organizationName",
@@ -28,7 +24,7 @@ const getNGO = async (userId) => {
   });
 };
 
-const getLatestRequiredDocuments = async (ngoId) => {
+const getLatestRequiredDocuments = async (ngoId, requiredDocumentTypes) => {
   const documents = await prisma.nGODocument.findMany({
     where: {
       ngoId,
@@ -49,6 +45,7 @@ const getLatestRequiredDocuments = async (ngoId) => {
 };
 
 const buildChecklist = (ngo, latestDocuments) => {
+  const requiredDocumentTypes = requiredDocumentTypesFor(ngo.countryCode);
   const profile = requiredProfileFields.map((field) => ({
     field,
     complete:
@@ -87,13 +84,14 @@ export const getNGOVerification = asyncHandler(async (req, res) => {
     throw new Error("NGO profile not found.");
   }
 
-  const latestDocuments = await getLatestRequiredDocuments(ngo.id);
+  const latestDocuments = await getLatestRequiredDocuments(ngo.id, requiredDocumentTypesFor(ngo.countryCode));
   const checklist = buildChecklist(ngo, latestDocuments);
 
   res.json({
     success: true,
     data: {
       status: ngo.status,
+      countryCode: ngo.countryCode,
       submittedAt: ngo.submittedAt,
       reviewedAt: ngo.reviewedAt,
       reviewNote: ngo.reviewNote,
@@ -127,7 +125,7 @@ export const submitNGOVerification = asyncHandler(async (req, res) => {
     );
   }
 
-  const latestDocuments = await getLatestRequiredDocuments(ngo.id);
+  const latestDocuments = await getLatestRequiredDocuments(ngo.id, requiredDocumentTypesFor(ngo.countryCode));
   const checklist = buildChecklist(ngo, latestDocuments);
 
   const missingProfileFields = checklist.profile

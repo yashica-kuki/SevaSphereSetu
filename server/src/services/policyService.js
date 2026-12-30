@@ -1,8 +1,9 @@
 import { prisma } from "../config/prisma.js";
 import { HttpError, badRequest } from "../utils/httpError.js";
-import { formatInr, startOfMonth, toAmount } from "../utils/money.js";
+import { formatMoney, startOfMonth, toAmount } from "../utils/money.js";
+import { platformFeeRateBps } from "../utils/fee.js";
 
-export const AUTH_TEXT_VERSION = "SEVAKARMA-AUTH-v1";
+export const AUTH_TEXT_VERSION = "SEVAKARMA-AUTH-v2"; // v2: multi-currency wallet + platform fee disclosure
 
 /** Preferences stored on the donor profile → a draft policy object. */
 export const draftPolicyFromDonor = (donor) => ({
@@ -16,6 +17,7 @@ export const draftPolicyFromDonor = (donor) => ({
   maxNGOsPerAllocation: donor.maxNgosPerAllocation ?? 3,
   minDonationPaise: donor.minDonationPaise ?? 0n,
   anonymous: donor.anonymous ?? false,
+  currency: donor.walletAccount?.currency ?? donor.preferredCurrency ?? "INR",
 });
 
 export const validateDraftPolicy = (d) => {
@@ -41,25 +43,29 @@ export const buildAuthorizationText = async (d) => {
     names("cause", d.excludedCauseIds),
     names("nGOProfile", d.allowedNGOIds),
   ]);
+  const cur = d.currency ?? "INR";
+  const money = (v) => formatMoney(v, cur);
+  const feePct = platformFeeRateBps() / 100;
   const lines = [
-    "I authorize the SevaSphere allocation agent to donate from my simulated INR wallet on my behalf, under these limits:",
+    `I authorize the SevaSphere allocation agent to donate from my simulated ${cur} wallet on my behalf, under these limits:`,
     d.allowAnyCause
       ? "• Causes: any cause, except those I excluded below."
       : `• Causes: only ${allowed.map((c) => c.name).join(", ") || "(none selected)"}.`,
     `• Excluded causes (never donated to): ${excluded.map((c) => c.name).join(", ") || "none"}.`,
     `• Preferred NGOs: ${ngos.map((n) => n.organizationName).join(", ") || "none (the agent may choose any verified NGO that fits)"}.`,
-    `• Monthly budget: ${formatInr(d.monthlyLimitPaise ?? 0n)}.`,
-    `• Maximum per NGO: ${d.maxDonationPerNGOPaise ? formatInr(d.maxDonationPerNGOPaise) : "no separate limit"}.`,
+    `• Monthly budget: ${money(d.monthlyLimitPaise ?? 0n)}.`,
+    `• Maximum per NGO: ${d.maxDonationPerNGOPaise ? money(d.maxDonationPerNGOPaise) : "no separate limit"}.`,
     `• Maximum NGOs per allocation: ${d.maxNGOsPerAllocation}.`,
-    `• Minimum donation per NGO: ${formatInr(d.minDonationPaise ?? 0n)}.`,
+    `• Minimum donation per NGO: ${money(d.minDonationPaise ?? 0n)}.`,
     `• My donations are shown to NGOs as: ${d.anonymous ? "Anonymous" : "my name"}.`,
+    `• Platform fee: ${feePct}% of each donation (plus any tax that applies to the fee in the NGO's country, such as GST in India). Unless I choose to cover it, the fee is deducted from the NGO's share. NGOs outside my currency receive the converted amount at the exchange rate shown when the donation is made.`,
     "The agent may only donate to verified, active NGOs. Amounts are calculated by deterministic backend rules; AI only explains choices and cannot move money.",
     "I can pause, edit or revoke this authorization at any time. Revoking stops all automatic and scheduled donations immediately.",
   ];
   return { version: AUTH_TEXT_VERSION, text: lines.join("\n") };
 };
 
-export const serializePolicy = (p) =>
+export const serializePolicy = (p, cur = "INR") =>
   p && {
     id: p.id,
     name: p.name,
@@ -75,10 +81,10 @@ export const serializePolicy = (p) =>
     allowedNGOIds: p.allowedNGOIds,
     allowAnyCause: p.allowAnyCause,
     anonymous: p.anonymous,
-    monthlyLimit: toAmount(p.monthlyLimitPaise),
-    maxPerNgo: p.maxDonationPerNGOPaise == null ? null : toAmount(p.maxDonationPerNGOPaise),
+    monthlyLimit: toAmount(p.monthlyLimitPaise, cur),
+    maxPerNgo: p.maxDonationPerNGOPaise == null ? null : toAmount(p.maxDonationPerNGOPaise, cur),
     maxNgos: p.maxNGOsPerAllocation,
-    minDonation: toAmount(p.minDonationPaise),
+    minDonation: toAmount(p.minDonationPaise, cur),
   };
 
 export const getCurrentPolicy = (donorId) =>

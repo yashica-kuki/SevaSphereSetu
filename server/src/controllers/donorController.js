@@ -3,7 +3,8 @@ import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { toAmount, optionalRupeesToPaise, rupeesToPaise } from "../utils/money.js";
 import { HttpError, badRequest, notFound } from "../utils/httpError.js";
-import { getDonorContext, serializeWallet, serializeLedger, topUp, available } from "../services/walletService.js";
+import { isSupportedCurrency } from "../utils/currency.js";
+import { getDonorContext, serializeWallet, serializeLedger, topUp, available, setDonorCurrency } from "../services/walletService.js";
 import { draftPolicyFromDonor, validateDraftPolicy, buildAuthorizationText, getCurrentPolicy, serializePolicy, authorizePolicy, setPolicyState, spentThisMonth } from "../services/policyService.js";
 import { audit } from "../services/auditService.js";
 
@@ -39,6 +40,7 @@ export const getDonorDashboard = asyncHandler(async (req, res) => {
     spentThisMonth(prisma, donor.id),
   ]);
 
+  const cur = wallet.currency;
   const months = new Map();
   for (let i = 5; i >= 0; i -= 1) {
     const d = new Date();
@@ -69,21 +71,21 @@ export const getDonorDashboard = asyncHandler(async (req, res) => {
       donor: { name: req.user.name },
       wallet: serializeWallet(wallet),
       statistics: {
-        totalDonated: toAmount(totals._sum.amountPaise ?? 0n),
+        totalDonated: toAmount(totals._sum.amountPaise ?? 0n, cur),
         donationCount,
         activeSchedules,
         ngosSupported: ngoCount.length,
-        monthlyBudget: policy?.monthlyLimitPaise ? toAmount(policy.monthlyLimitPaise) : null,
-        spentThisMonth: toAmount(spent),
+        monthlyBudget: policy?.monthlyLimitPaise ? toAmount(policy.monthlyLimitPaise, cur) : null,
+        spentThisMonth: toAmount(spent, cur),
       },
       authorization: policy ? { status: policy.authorizationStatus } : { status: "NOT_AUTHORIZED" },
       recentDonations: recentDonations.map((d) => ({
-        id: d.id, amount: toAmount(d.amountPaise), status: d.status, createdAt: d.createdAt,
-        recipients: d.allocations.map((a) => ({ ngoId: a.ngo.id, organizationName: a.ngo.organizationName, amount: toAmount(a.amountPaise), status: a.status, reason: a.reason })),
+        id: d.id, amount: toAmount(d.amountPaise, cur), status: d.status, createdAt: d.createdAt,
+        recipients: d.allocations.map((a) => ({ ngoId: a.ngo.id, organizationName: a.ngo.organizationName, amount: toAmount(a.amountPaise, cur), status: a.status, reason: a.reason })),
       })),
-      recentActivity: recentActivity.map((a) => ({ ...a, amountPaise: undefined, amount: toAmount(a.amountPaise) })),
-      donationTrend: [...months.values()].map((m) => ({ month: m.month, amount: toAmount(m.paise) })),
-      causeBreakdown: [...causeTotals.entries()].map(([name, p]) => ({ name, amount: toAmount(p) })),
+      recentActivity: recentActivity.map((a) => ({ ...a, amountPaise: undefined, amount: toAmount(a.amountPaise, cur) })),
+      donationTrend: [...months.values()].map((m) => ({ month: m.month, amount: toAmount(m.paise, cur) })),
+      causeBreakdown: [...causeTotals.entries()].map(([name, p]) => ({ name, amount: toAmount(p, cur) })),
     },
   });
 });
@@ -140,29 +142,31 @@ const prefsSchema = z.object({
   anonymous: z.boolean(),
 });
 
-const serializePrefs = (d) => ({
+const serializePrefs = (d, cur = "INR") => ({
   preferredCauseIds: d.preferredCauseIds,
   excludedCauseIds: d.excludedCauseIds,
   preferredNgoIds: d.preferredNgoIds,
-  monthlyBudget: d.monthlyBudgetPaise == null ? null : toAmount(d.monthlyBudgetPaise),
-  maxDonationPerNgo: d.maxDonationPerNgoPaise == null ? null : toAmount(d.maxDonationPerNgoPaise),
+  monthlyBudget: d.monthlyBudgetPaise == null ? null : toAmount(d.monthlyBudgetPaise, cur),
+  maxDonationPerNgo: d.maxDonationPerNgoPaise == null ? null : toAmount(d.maxDonationPerNgoPaise, cur),
   maxNgosPerAllocation: d.maxNgosPerAllocation,
-  minDonation: toAmount(d.minDonationPaise),
+  minDonation: toAmount(d.minDonationPaise, cur),
+  currency: cur,
   donateAnyCause: d.donateAnyCause,
   anonymous: d.anonymous,
 });
 
 export const getPreferences = asyncHandler(async (req, res) => {
   const donor = await getDonorContext(req.user.id);
-  res.json({ success: true, data: serializePrefs(donor) });
+  res.json({ success: true, data: serializePrefs(donor, donor.walletAccount.currency) });
 });
 
 export const updatePreferences = asyncHandler(async (req, res) => {
   const body = prefsSchema.parse(req.body);
   const donor = await getDonorContext(req.user.id);
-  const monthly = optionalRupeesToPaise(body.monthlyBudget);
-  const perNgo = optionalRupeesToPaise(body.maxDonationPerNgo);
-  const min = optionalRupeesToPaise(body.minDonation) ?? 0n;
+  const cur = donor.walletAccount.currency;
+  const monthly = optionalRupeesToPaise(body.monthlyBudget, cur);
+  const perNgo = optionalRupeesToPaise(body.maxDonationPerNgo, cur);
+  const min = optionalRupeesToPaise(body.minDonation, cur) ?? 0n;
   if (body.preferredCauseIds.some((id) => body.excludedCauseIds.includes(id))) throw badRequest("A cause cannot be both preferred and excluded");
   if (monthly !== null && perNgo !== null && perNgo > monthly) throw badRequest("Maximum per NGO cannot exceed the monthly budget");
   if (perNgo !== null && min > perNgo) throw badRequest("Minimum donation cannot exceed the maximum per NGO");
@@ -183,7 +187,7 @@ export const updatePreferences = asyncHandler(async (req, res) => {
       minDonationPaise: min, donateAnyCause: body.donateAnyCause, anonymous: body.anonymous,
     },
   });
-  res.json({ success: true, message: "Preferences saved", data: serializePrefs(updated) });
+  res.json({ success: true, message: "Preferences saved", data: serializePrefs(updated, cur) });
 });
 
 /* ---------------- NGO discovery ---------------- */
@@ -196,7 +200,16 @@ const ngoCard = (n, favIds) => ({
   state: n.state,
   logoUrl: n.logoUrl,
   status: n.status,
-  minimumDonation: n.minimumDonationPaise == null ? null : toAmount(n.minimumDonationPaise),
+  minimumDonation: n.minimumDonationPaise == null ? null : toAmount(n.minimumDonationPaise, n.payoutCurrency),
+  country: n.country,
+  countryCode: n.countryCode,
+  payoutCurrency: n.payoutCurrency,
+  // Public credentials. India-only fields are null/false for NGOs elsewhere.
+  credentials: {
+    registrationAuthority: n.registrationAuthority,
+    establishedYear: n.establishedYear,
+    ...(n.countryCode === "IN" ? { darpanId: n.darpanId, has12A: n.has12A, has80G: n.has80G } : {}),
+  },
   causes: n.causes.map((c) => ({ id: c.cause.id, name: c.cause.name, slug: c.cause.slug })),
   isFavorite: favIds.has(n.id),
   reports: {
@@ -208,6 +221,7 @@ const ngoCard = (n, favIds) => ({
 
 const ngoSelect = {
   id: true, organizationName: true, description: true, mission: true, city: true, state: true, logoUrl: true, status: true, minimumDonationPaise: true,
+  country: true, countryCode: true, payoutCurrency: true, registrationAuthority: true, establishedYear: true, darpanId: true, has12A: true, has80G: true,
   causes: { select: { cause: { select: { id: true, name: true, slug: true } } } },
   impactReports: { where: { status: { in: ["SUBMITTED", "REVIEWED"] } }, select: { verificationLevel: true } },
 };
@@ -221,9 +235,10 @@ export const discoverNgos = asyncHandler(async (req, res) => {
   const where = { status: "VERIFIED", user: { isActive: true } };
   if (search) where.OR = [{ organizationName: { contains: String(search), mode: "insensitive" } }, { description: { contains: String(search), mode: "insensitive" } }];
   if (cause) where.causes = { some: { cause: { slug: String(cause) } } };
-  if (location) where.AND = [{ OR: [{ city: { contains: String(location), mode: "insensitive" } }, { state: { contains: String(location), mode: "insensitive" } }] }];
+  if (location) where.AND = [{ OR: [{ city: { contains: String(location), mode: "insensitive" } }, { state: { contains: String(location), mode: "insensitive" } }, { country: { contains: String(location), mode: "insensitive" } }] }];
   if (impact === "ADMIN_REVIEWED" || impact === "INDEPENDENTLY_VERIFIED") where.impactReports = { some: { status: { in: ["SUBMITTED", "REVIEWED"] }, verificationLevel: impact } };
   if (impact === "ANY_REPORTS") where.impactReports = { some: { status: { in: ["SUBMITTED", "REVIEWED"] } } };
+  if (req.query.country && /^[A-Za-z]{2}$/.test(String(req.query.country))) where.countryCode = String(req.query.country).toUpperCase();
   if (favorites === "true") where.favorites = { some: { donorId: donor.id } };
 
   const [rows, total, favs] = await Promise.all([
@@ -256,7 +271,7 @@ export const getNgoDetail = asyncHandler(async (req, res) => {
     data: {
       ...ngoCard(ngo, new Set(fav ? [ngo.id] : [])),
       vision: ngo.vision, website: ngo.website, galleryUrls: ngo.galleryUrls, initiatives: ngo.initiatives,
-      impactReports: ngo.impactReports.map((r) => ({ ...r, amountUsed: r.amountUsedPaise == null ? null : toAmount(r.amountUsedPaise), amountUsedPaise: undefined })),
+      impactReports: ngo.impactReports.map((r) => ({ ...r, amountUsed: r.amountUsedPaise == null ? null : toAmount(r.amountUsedPaise, ngo.payoutCurrency), amountUsedPaise: undefined })),
     },
   });
 });
@@ -290,9 +305,9 @@ export const getPolicy = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
-      current: serializePolicy(current),
+      current: serializePolicy(current, donor.walletAccount.currency),
       authorizationPreview: { ...auth, problems, canAuthorize: problems.length === 0 },
-      spentThisMonth: toAmount(spent),
+      spentThisMonth: toAmount(spent, donor.walletAccount.currency),
       // Has the donor changed preferences since they last authorized?
       outOfSync: Boolean(current && current.authorizationText && current.authorizationText !== auth.text),
     },
@@ -306,7 +321,7 @@ export const authorize = asyncHandler(async (req, res) => {
   const donor = await getDonorContext(req.user.id);
   const policy = await authorizePolicy(donor, { confirmVersion: body.version, confirmText: body.text });
   await audit({ actorId: req.user.id, action: "POLICY_AUTHORIZED", entity: "AllocationPolicy", entityId: policy.id, metadata: { version: body.version }, req });
-  res.json({ success: true, message: "Automatic allocation authorized", data: serializePolicy(policy) });
+  res.json({ success: true, message: "Automatic allocation authorized", data: serializePolicy(policy, donor.walletAccount.currency) });
 });
 
 export const changePolicyState = (action) =>
@@ -318,14 +333,14 @@ export const changePolicyState = (action) =>
       await prisma.donationSchedule.updateMany({ where: { donorId: donor.id, status: "ACTIVE" }, data: { lastError: `Paused: authorization ${action === "revoke" ? "revoked" : "paused"}` } });
     }
     await audit({ actorId: req.user.id, action: `POLICY_${action.toUpperCase()}`, entity: "AllocationPolicy", entityId: policy.id, req });
-    res.json({ success: true, message: `Authorization ${action}d`.replace("pauseed", "paused").replace("resumed", "resumed"), data: serializePolicy(policy) });
+    res.json({ success: true, message: `Authorization ${action}d`.replace("pauseed", "paused").replace("resumed", "resumed"), data: serializePolicy(policy, donor.walletAccount.currency) });
   });
 
 /* ---------------- wallet ---------------- */
 export const getWallet = asyncHandler(async (req, res) => {
   const donor = await getDonorContext(req.user.id);
   const recent = await prisma.walletLedger.findMany({ where: { walletId: donor.walletAccount.id }, orderBy: { createdAt: "desc" }, take: 10 });
-  res.json({ success: true, data: { ...serializeWallet(donor.walletAccount), recent: recent.map(serializeLedger) } });
+  res.json({ success: true, data: { ...serializeWallet(donor.walletAccount), recent: recent.map((e) => serializeLedger(e, donor.walletAccount.currency)) } });
 });
 
 const topupSchema = z.object({ amount: z.union([z.string(), z.number()]), idempotencyKey: z.string().min(8).max(100) });
@@ -333,7 +348,7 @@ const topupSchema = z.object({ amount: z.union([z.string(), z.number()]), idempo
 export const topUpWallet = asyncHandler(async (req, res) => {
   const body = topupSchema.parse(req.body);
   const donor = await getDonorContext(req.user.id);
-  const amountPaise = rupeesToPaise(body.amount);
+  const amountPaise = rupeesToPaise(body.amount, donor.walletAccount.currency);
   const result = await topUp({ walletId: donor.walletAccount.id, amountPaise, idempotencyKey: body.idempotencyKey });
   const wallet = await prisma.walletAccount.findUnique({ where: { id: donor.walletAccount.id } });
   if (!result.duplicate) await audit({ actorId: req.user.id, action: "WALLET_TOPUP_SIMULATED", entity: "WalletLedger", entityId: result.entry.id, metadata: { amountPaise: amountPaise.toString() }, req });
@@ -341,7 +356,7 @@ export const topUpWallet = asyncHandler(async (req, res) => {
     success: true,
     duplicate: result.duplicate,
     message: result.duplicate ? "This top-up was already applied" : "Simulated funds added",
-    data: { ...serializeWallet(wallet), entry: serializeLedger(result.entry) },
+    data: { ...serializeWallet(wallet), entry: serializeLedger(result.entry, wallet.currency) },
   });
 });
 
@@ -377,3 +392,11 @@ export const getAmbassador = asyncHandler(async (req, res) => {
 });
 
 export { HttpError, available };
+
+/** Set the wallet currency. Only allowed before the wallet has been used (see setDonorCurrency). */
+export const updateCurrency = asyncHandler(async (req, res) => {
+  const { currency } = z.object({ currency: z.string().trim().length(3).refine(isSupportedCurrency, "Unsupported currency") }).parse(req.body);
+  const donor = await getDonorContext(req.user.id);
+  const wallet = await setDonorCurrency(donor.id, currency.toUpperCase());
+  res.json({ success: true, message: `Wallet currency set to ${wallet.currency}`, data: serializeWallet(wallet) });
+});

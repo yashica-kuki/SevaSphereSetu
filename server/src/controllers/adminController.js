@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { toAmount, rupeesToPaise } from "../utils/money.js";
+import { currencyExponent } from "../utils/currency.js";
 import { HttpError, badRequest, notFound } from "../utils/httpError.js";
 import { audit } from "../services/auditService.js";
 import { refundToWallet, reverseTopUp, adjustWallet } from "../services/walletService.js";
@@ -12,8 +13,8 @@ export const getDashboard = asyncHandler(async (req, res) => {
   const [roles, ngoStatuses, donationAgg, donationRows, payments, executions, openEnquiries, pendingReports, pendingPayouts] = await Promise.all([
     prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
     prisma.nGOProfile.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.donation.aggregate({ where: { status: "COMPLETED" }, _sum: { amountPaise: true }, _count: { _all: true } }),
-    prisma.donation.findMany({ where: { status: "COMPLETED", createdAt: { gte: since } }, select: { amountPaise: true, createdAt: true } }),
+    prisma.donation.groupBy({ by: ["currency"], where: { status: "COMPLETED" }, _sum: { amountPaise: true }, _count: { _all: true } }),
+    prisma.donation.findMany({ where: { status: "COMPLETED", createdAt: { gte: since } }, select: { amountPaise: true, currency: true, createdAt: true } }),
     prisma.paymentTransaction.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.agentExecution.groupBy({ by: ["status"], where: { trigger: { not: "PREVIEW" } }, _count: { _all: true } }),
     prisma.contactMessage.count({ where: { status: "NEW" } }),
@@ -25,7 +26,10 @@ export const getDashboard = asyncHandler(async (req, res) => {
     const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - i);
     months.set(`${d.getFullYear()}-${d.getMonth()}`, { month: d.toLocaleString("en-IN", { month: "short" }), paise: 0n, count: 0 });
   }
-  for (const r of donationRows) { const m = months.get(`${r.createdAt.getFullYear()}-${r.createdAt.getMonth()}`); if (m) { m.paise += r.amountPaise; m.count += 1; } }
+  // Money in different currencies is never added together: the trend uses the currency with the most completed donations.
+  const dominant = [...donationAgg].sort((a, b) => b._count._all - a._count._all)[0]?.currency ?? "INR";
+  const div = 10 ** currencyExponent(dominant);
+  for (const r of donationRows.filter((x) => x.currency === dominant)) { const m = months.get(`${r.createdAt.getFullYear()}-${r.createdAt.getMonth()}`); if (m) { m.paise += r.amountPaise; m.count += 1; } }
   const c = (rows, key, v) => rows.find((r) => r[key] === v)?._count._all ?? 0;
   const totalNgos = ngoStatuses.reduce((s, r) => s + r._count._all, 0);
   res.json({
@@ -33,8 +37,9 @@ export const getDashboard = asyncHandler(async (req, res) => {
     data: {
       users: { total: roles.reduce((s, r) => s + r._count._all, 0), donors: c(roles, "role", "DONOR"), ngos: c(roles, "role", "NGO"), admins: c(roles, "role", "ADMIN") },
       ngos: { total: totalNgos, verified: c(ngoStatuses, "status", "VERIFIED"), pending: ["SUBMITTED", "UNDER_REVIEW", "ACTION_REQUIRED"].reduce((s, k) => s + c(ngoStatuses, "status", k), 0) },
-      donations: { count: donationAgg._count._all, total: toAmount(donationAgg._sum.amountPaise ?? 0n) },
-      donationTrend: [...months.values()].map((m) => ({ month: m.month, amount: Number(m.paise) / 100, count: m.count })),
+      donations: { count: donationAgg.reduce((t, g) => t + g._count._all, 0), total: toAmount(donationAgg.find((g) => g.currency === dominant)?._sum.amountPaise ?? 0n, dominant), byCurrency: donationAgg.map((g) => toAmount(g._sum.amountPaise ?? 0n, g.currency)) },
+      trendCurrency: dominant,
+      donationTrend: [...months.values()].map((m) => ({ month: m.month, amount: Number(m.paise) / div, count: m.count })),
       payments: payments.map((p) => ({ status: p.status, count: p._count._all })),
       executions: executions.map((e) => ({ status: e.status, count: e._count._all })),
       queues: { openEnquiries, pendingReports, pendingPayouts },
@@ -71,9 +76,9 @@ export const getDonationDetail = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
-      id: d.id, status: d.status, source: d.source, createdAt: d.createdAt, amount: toAmount(d.amountPaise), donor: d.donor.user, explanation: d.explanation, execution,
-      allocations: d.allocations.map((a) => ({ id: a.id, ngo: a.ngo.organizationName, amount: toAmount(a.amountPaise), status: a.status, matchScore: a.matchScore, reason: a.reason, payoutStatus: a.payout?.status ?? null })),
-      ledger: ledger.map((l) => ({ id: l.id, type: l.type, amount: toAmount(l.amountPaise), createdAt: l.createdAt, description: l.description })),
+      id: d.id, status: d.status, source: d.source, createdAt: d.createdAt, amount: toAmount(d.amountPaise, d.currency), donor: d.donor.user, explanation: d.explanation, execution,
+      allocations: d.allocations.map((a) => ({ id: a.id, ngo: a.ngo.organizationName, amount: toAmount(a.amountPaise, a.currency), platformFee: toAmount(a.platformFeePaise, a.currency), feeTax: toAmount(a.feeGstPaise, a.currency), netToNgo: toAmount(a.netNgoAmountNgoMinor, a.ngoCurrency), status: a.status, matchScore: a.matchScore, reason: a.reason, payoutStatus: a.payout?.status ?? null })),
+      ledger: ledger.map((l) => ({ id: l.id, type: l.type, amount: toAmount(l.amountPaise, d.currency), createdAt: l.createdAt, description: l.description })),
     },
   });
 });
@@ -107,7 +112,9 @@ const adjustSchema = z.object({ walletId: z.string().uuid(), amount: z.string().
 export const adjustWalletBalance = asyncHandler(async (req, res) => {
   const b = adjustSchema.parse(req.body);
   const negative = b.amount.startsWith("-");
-  const paise = rupeesToPaise(negative ? b.amount.slice(1) : b.amount);
+  const wallet = await prisma.walletAccount.findUnique({ where: { id: b.walletId }, select: { currency: true } });
+  if (!wallet) throw notFound("Wallet not found");
+  const paise = rupeesToPaise(negative ? b.amount.slice(1) : b.amount, wallet.currency);
   const { entry, duplicate } = await adjustWallet({ walletId: b.walletId, amountPaise: negative ? -paise : paise, reason: b.reason, idempotencyKey: b.idempotencyKey });
   if (!duplicate) await audit({ actorId: req.user.id, action: "WALLET_ADJUSTED", entity: "WalletLedger", entityId: entry.id, metadata: { reason: b.reason, amount: b.amount }, req });
   res.json({ success: true, duplicate: Boolean(duplicate), message: "Adjustment recorded" });
@@ -128,9 +135,9 @@ export const getExecutionDetail = asyncHandler(async (req, res) => {
 
 /* ---------- impact review ---------- */
 export const getReportForReview = asyncHandler(async (req, res) => {
-  const r = await prisma.impactReport.findUnique({ where: { id: req.params.id }, include: { evidence: true, ngo: { select: { organizationName: true } } } });
+  const r = await prisma.impactReport.findUnique({ where: { id: req.params.id }, include: { evidence: true, ngo: { select: { organizationName: true, payoutCurrency: true } } } });
   if (!r) throw notFound("Report not found");
-  res.json({ success: true, data: { ...serializeReport(r), ngo: r.ngo.organizationName, evidence: r.evidence.map(serializeEvidence) } });
+  res.json({ success: true, data: { ...serializeReport(r, { currency: r.ngo.payoutCurrency }), ngo: r.ngo.organizationName, evidence: r.evidence.map(serializeEvidence) } });
 });
 
 const reviewSchema = z.object({ decision: z.enum(["REVIEWED", "VERIFIED", "CORRECTIONS"]), note: z.string().trim().max(1000).optional().default("") });

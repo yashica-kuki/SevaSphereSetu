@@ -1,20 +1,12 @@
 
-import path from "path";
-import fs from "fs/promises";
 import { prisma } from "../config/prisma.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import {
+  createKycSignedUrl,
+  downloadPrivateKycDocument,
+} from "../services/storageService.js";
 
-const uploadDirectory = path.resolve(
-  process.cwd(),
-  "private_uploads",
-  "ngo-documents"
-);
-
-const requiredDocumentTypes = [
-  "REGISTRATION_CERTIFICATE",
-  "PAN_CARD",
-  "BANK_PROOF",
-];
+import { requiredDocumentTypesFor } from "../utils/kyc.js";
 
 const validUuid = (value) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -364,6 +356,9 @@ export const decideNGOVerification = asyncHandler(async (req, res) => {
     });
   }
 
+  const ngoCountry = await prisma.nGOProfile.findUnique({ where: { id: ngoId }, select: { countryCode: true } });
+  const requiredDocumentTypes = requiredDocumentTypesFor(ngoCountry?.countryCode);
+
   const ngo = await prisma.nGOProfile.findUnique({
     where: { id: ngoId },
     include: {
@@ -467,6 +462,50 @@ export const decideNGOVerification = asyncHandler(async (req, res) => {
   });
 });
 
+export const getAdminNGODocumentSignedUrl = asyncHandler(
+  async (req, res) => {
+    const { documentId } = req.params;
+
+    if (!validUuid(documentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid document ID.",
+      });
+    }
+
+    const document = await prisma.nGODocument.findUnique({
+      where: { id: documentId },
+    });
+
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: "Document not found.",
+      });
+    }
+
+    const { signedUrl, expiresIn } = await createKycSignedUrl(
+      document.fileUrl,
+      60
+    );
+
+    await writeAuditLog(req, "NGO_DOCUMENT_SIGNED_URL", "NGODocument", document.id, {
+      ngoId: document.ngoId,
+      expiresIn,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        signedUrl,
+        expiresIn,
+        fileName: document.fileName,
+        mimeType: document.mimeType,
+      },
+    });
+  }
+);
+
 export const downloadAdminNGODocument = asyncHandler(
   async (req, res) => {
     const { documentId } = req.params;
@@ -489,26 +528,21 @@ export const downloadAdminNGODocument = asyncHandler(
       });
     }
 
-    const safeFileName = path.basename(document.fileUrl);
+    const buffer = await downloadPrivateKycDocument(document.fileUrl);
+    const safeName = (document.fileName || "ngo-document").replace(
+      /[^\w.\- ]/g,
+      "_"
+    );
 
-    if (!safeFileName || safeFileName !== document.fileUrl) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid document storage reference.",
-      });
-    }
-
-    const filePath = path.join(uploadDirectory, safeFileName);
-
-    try {
-      await fs.access(filePath);
-    } catch {
-      return res.status(404).json({
-        success: false,
-        message: "Stored document file not found.",
-      });
-    }
-
-    res.download(filePath, document.fileName);
+    res.setHeader(
+      "Content-Type",
+      document.mimeType || "application/octet-stream"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeName}"`
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(buffer);
   }
 );

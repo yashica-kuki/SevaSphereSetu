@@ -155,7 +155,10 @@ export const explainExecution = async ({ facts }) => {
   const fallback = () => {
     if (!facts.allocations.length) return facts.message || "No donation was made.";
     const parts = facts.allocations.map((a) => `${a.ngoName} (${a.amountDisplay})`).join(", ");
-    return `Donated ${facts.totalDisplay} across ${facts.allocations.length} verified NGO(s): ${parts}. ${facts.message || ""}`.trim();
+    const fee = facts.platformFeeDisplay
+      ? ` Platform fee and tax: ${facts.platformFeeDisplay}${facts.donorCoversFee ? ", paid by you on top" : ", deducted from the NGO share"}.`
+      : "";
+    return `${facts.executed ? "Donated" : "Would donate"} ${facts.totalDisplay} across ${facts.allocations.length} verified NGO(s); amounts shown are what each NGO receives: ${parts}.${fee} ${facts.message || ""}`.trim();
   };
   const model = getModel();
   if (!model) return { text: fallback(), source: "FALLBACK" };

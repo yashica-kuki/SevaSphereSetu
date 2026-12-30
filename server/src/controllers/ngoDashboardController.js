@@ -1,6 +1,8 @@
 import { prisma } from "../config/prisma.js";
+import { minorToMajorNumber } from "../utils/currency.js";
 
-const toRupees = (paise) => Number(paise || 0n) / 100;
+// Minor units -> display number in the NGO's payout currency.
+const toMajor = (minor, currency) => minorToMajorNumber(minor || 0n, currency);
 
 export const getNGODashboard = async (req, res, next) => {
   try {
@@ -14,6 +16,8 @@ export const getNGODashboard = async (req, res, next) => {
         city: true,
         state: true,
         country: true,
+        countryCode: true,
+        payoutCurrency: true,
       },
     });
 
@@ -25,6 +29,9 @@ export const getNGODashboard = async (req, res, next) => {
     }
 
     const ngoId = ngo.id;
+    const cur = ngo.payoutCurrency;
+    // Money received is what the NGO actually nets, in its own currency (after the platform fee).
+    const mine = { ngoId, ngoCurrency: cur };
 
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setDate(1);
@@ -46,10 +53,10 @@ export const getNGODashboard = async (req, res, next) => {
 
       prisma.donationAllocation.aggregate({
         where: {
-          ngoId,
+          ...mine,
           status: "COMPLETED",
         },
-        _sum: { amountPaise: true },
+        _sum: { netNgoAmountNgoMinor: true },
       }),
 
       prisma.donationAllocation.findMany({
@@ -64,6 +71,7 @@ export const getNGODashboard = async (req, res, next) => {
       prisma.nGOPayout.aggregate({
         where: {
           ngoId,
+          currency: cur,
           status: { in: ["REQUESTED", "PROCESSING"] },
         },
         _sum: { amountPaise: true },
@@ -73,6 +81,7 @@ export const getNGODashboard = async (req, res, next) => {
       prisma.nGOPayout.aggregate({
         where: {
           ngoId,
+          currency: cur,
           status: "COMPLETED",
         },
         _sum: { amountPaise: true },
@@ -81,12 +90,12 @@ export const getNGODashboard = async (req, res, next) => {
 
       prisma.donationAllocation.findMany({
         where: {
-          ngoId,
+          ...mine,
           status: "COMPLETED",
           createdAt: { gte: sixMonthsAgo },
         },
         select: {
-          amountPaise: true,
+          netNgoAmountNgoMinor: true,
           createdAt: true,
         },
         orderBy: { createdAt: "asc" },
@@ -143,7 +152,7 @@ export const getNGODashboard = async (req, res, next) => {
       ).padStart(2, "0")}`;
 
       if (monthlyMap.has(key)) {
-        monthlyMap.get(key).amount += toRupees(row.amountPaise);
+        monthlyMap.get(key).amount += toMajor(row.netNgoAmountNgoMinor, cur);
       }
     }
 
@@ -161,8 +170,8 @@ export const getNGODashboard = async (req, res, next) => {
         donorName: isAnonymous
           ? "Anonymous"
           : donor?.user?.name || "Supporter",
-        amount: toRupees(allocation.amountPaise),
-        currency: donation?.currency || "INR",
+        amount: toMajor(allocation.netNgoAmountNgoMinor, allocation.ngoCurrency),
+        currency: allocation.ngoCurrency,
         status: allocation.status,
         date: donation?.createdAt || allocation.createdAt,
         anonymous: isAnonymous,
@@ -175,14 +184,15 @@ export const getNGODashboard = async (req, res, next) => {
         ngo,
         overview: {
           totalDonations: allocationCount,
-          totalReceived: toRupees(completedTotal._sum.amountPaise),
+          totalReceived: toMajor(completedTotal._sum.netNgoAmountNgoMinor, cur),
+          currency: cur,
           donorCount,
-          pendingPayoutAmount: toRupees(
-            pendingPayouts._sum.amountPaise
+          pendingPayoutAmount: toMajor(
+            pendingPayouts._sum.amountPaise, cur
           ),
           pendingPayoutCount: pendingPayouts._count._all,
-          completedPayoutAmount: toRupees(
-            completedPayouts._sum.amountPaise
+          completedPayoutAmount: toMajor(
+            completedPayouts._sum.amountPaise, cur
           ),
           completedPayoutCount: completedPayouts._count._all,
         },

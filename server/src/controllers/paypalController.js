@@ -4,6 +4,40 @@ import asyncHandler from "../utils/asyncHandler.js";
 import { HttpError, badRequest, notFound } from "../utils/httpError.js";
 import { audit } from "../services/auditService.js";
 import * as paypal from "../services/paypalService.js";
+import { topUp } from "../services/walletService.js";
+import { getRate } from "../services/fxService.js";
+import { majorToMinor, convertMinor, formatMoney } from "../utils/currency.js";
+
+/**
+ * Credit the donor's wallet for a captured PayPal payment (USD -> wallet currency at the current rate).
+ * Safe to call repeatedly: the wallet top-up is keyed by the payment, so it can only be credited once.
+ * Returns { credited, amount?, rate? } or { credited: false, reason }.
+ */
+const creditWalletForPayment = async (tx, userId) => {
+  if (tx.metadata?.ngoId) return { credited: false, reason: "NGO_DONATION" }; // paid straight to an NGO, not a wallet top-up
+  const donor = await prisma.donorProfile.findUnique({ where: { userId }, include: { walletAccount: true } });
+  if (!donor?.walletAccount) return { credited: false, reason: "NO_WALLET" };
+  const wallet = donor.walletAccount;
+  const usdMinor = majorToMinor(tx.amount.toString(), tx.currency);
+  let minor = usdMinor;
+  let rate = null;
+  if (wallet.currency !== tx.currency) {
+    rate = await getRate(tx.currency, wallet.currency); // throws 503 if no rates are available
+    minor = convertMinor(usdMinor, tx.currency, wallet.currency, rate.scaled, "floor");
+  }
+  if (minor <= 0n) return { credited: false, reason: "AMOUNT_TOO_SMALL" };
+  const r = await topUp({
+    walletId: wallet.id, amountPaise: minor, skipLimits: true, idempotencyKey: `paypal-${tx.id}`,
+    description: `PayPal Sandbox payment ${formatMoney(usdMinor, tx.currency)}${rate ? ` converted to ${wallet.currency}` : ""}`,
+  });
+  return { credited: true, duplicate: r.duplicate, amount: formatMoney(minor, wallet.currency), currency: wallet.currency, fxRate: rate?.rate ?? null };
+};
+
+// Never let a conversion hiccup undo a payment that PayPal already captured.
+const tryCredit = async (tx, userId) => {
+  try { return await creditWalletForPayment(tx, userId); }
+  catch (e) { return { credited: false, reason: "RETRY", error: e.message }; }
+};
 
 const toData = (t) => ({
   id: t.id, orderId: t.providerOrderId, captureId: t.providerPaymentId, amount: t.amount.toString(), currency: t.currency,
@@ -19,7 +53,7 @@ export const getConfig = asyncHandler(async (req, res) => {
       clientId: paypal.paypalConfigured() ? process.env.PAYPAL_CLIENT_ID : null, // public client id, safe for the browser
       currency: paypal.PAYPAL_CURRENCY,
       mode: "sandbox",
-      notice: "PayPal runs in Sandbox mode with USD. It is separate from the simulated INR wallet and nothing is converted.",
+      notice: "PayPal runs in Sandbox mode with USD. A successful payment is added to your wallet, converted to your wallet currency at the current exchange rate.",
     },
   });
 });
@@ -67,7 +101,10 @@ export const captureOrder = asyncHandler(async (req, res) => {
   const { orderId } = orderSchema.parse(req.body);
   const tx = await ownTx(req, orderId);
   // Repeated capture requests are safe: return the stored result.
-  if (tx.status === "SUCCESS") return res.json({ success: true, duplicate: true, data: toData(tx) });
+  if (tx.status === "SUCCESS") {
+    const wallet = await tryCredit(tx, req.user.id); // also retries a credit that failed earlier
+    return res.json({ success: true, duplicate: true, wallet, data: toData(tx) });
+  }
   if (tx.status !== "PENDING") throw new HttpError(409, `This payment is already ${tx.status.toLowerCase()}`);
 
   let order;
@@ -118,7 +155,14 @@ export const captureOrder = asyncHandler(async (req, res) => {
       data: toData(updated),
     });
   }
-  res.json({ success: true, message: "Sandbox payment captured", data: toData(updated) });
+  const wallet = await tryCredit(updated, req.user.id);
+  await audit({ actorId: req.user.id, action: wallet.credited ? "PAYPAL_WALLET_CREDITED" : "PAYPAL_WALLET_CREDIT_SKIPPED", entity: "PaymentTransaction", entityId: tx.id, metadata: wallet, req });
+  res.json({
+    success: true,
+    message: wallet.credited ? `Payment captured. ${wallet.amount} was added to your wallet.` : wallet.reason === "RETRY" ? "Payment captured, but the wallet credit is waiting for exchange rates. Open this page again to retry." : "Sandbox payment captured",
+    wallet,
+    data: toData(updated),
+  });
 });
 
 export const cancelOrder = asyncHandler(async (req, res) => {

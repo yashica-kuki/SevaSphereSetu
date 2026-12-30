@@ -594,3 +594,40 @@ describe("PayPal Sandbox (USD, separate from INR wallet) — against a local Pay
     assert.equal((await ngo.post("/api/donor/paypal/create-order", { amountUsd: "5.00", idempotencyKey: key() })).status, 403);
   });
 });
+
+/* ============================== CLOUD STORAGE ============================== */
+describe("Cloud file storage", () => {
+  test("NGO logo upload saves secure URL and private KYC documents generate admin-only signed URLs", async () => {
+    const ngo = new Client(); await ngo.login("ngo@sevakarma.demo", "NGO@12345");
+    const admin = new Client(); await admin.login("admin@sevakarma.demo", "Admin@12345");
+    const donor = await registerDonor();
+
+    const badLogo = new FormData();
+    badLogo.append("logo", new Blob(["not-an-image"], { type: "application/pdf" }), "logo.pdf");
+    assert.equal((await ngo.req("POST", "/api/ngo/profile/logo", badLogo)).status, 400);
+
+    const logoFd = new FormData();
+    logoFd.append("logo", new Blob(["\x89PNG\r\n\x1a\n"], { type: "image/png" }), "logo.png");
+    const logoRes = await ngo.req("POST", "/api/ngo/profile/logo", logoFd);
+    assert.equal(logoRes.status, 200, JSON.stringify(logoRes.body));
+    assert.match(logoRes.body.data.logoUrl, /^https:\/\//);
+
+    const kycFd = new FormData();
+    kycFd.append("type", "PAN_CARD");
+    kycFd.append("document", new Blob(["%PDF-1.4 pan"], { type: "application/pdf" }), "pan.pdf");
+    const kycRes = await ngo.req("POST", "/api/ngo/documents", kycFd);
+    assert.equal(kycRes.status, 201, JSON.stringify(kycRes.body));
+    const docId = kycRes.body.data.id;
+
+    assert.equal((await ngo.get(`/api/admin/ngo-verifications/documents/${docId}/signed-url`)).status, 403);
+    assert.equal((await donor.c.get(`/api/admin/ngo-verifications/documents/${docId}/signed-url`)).status, 403);
+
+    const signed = await admin.get(`/api/admin/ngo-verifications/documents/${docId}/signed-url`);
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.match(signed.body.data.signedUrl, /^https:\/\//);
+    assert.equal(signed.body.data.expiresIn, 60);
+
+    const ownDownload = await ngo.get(`/api/ngo/documents/${docId}/download`, { raw: true });
+    assert.equal(ownDownload.status, 200);
+  });
+});
