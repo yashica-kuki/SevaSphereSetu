@@ -14,7 +14,7 @@ const fetchCauses = async () => {
   return result.data;
 };
 
-export default function NGOCausesSection() {
+export default function NGOCausesSection({ onSaved }) {
   const [causes, setCauses] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +85,7 @@ export default function NGOCausesSection() {
       );
 
       setSuccess("Your causes have been saved successfully.");
+      onSaved?.();
     } catch (err) {
       setError(err.message || "Unable to save causes.");
     } finally {
@@ -94,25 +95,25 @@ export default function NGOCausesSection() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
+      <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-[#123B32]">
+            <h2 className="text-lg font-bold text-[#094C3B]">
               Causes supported by your organization
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68736D]">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5E6460]">
               Select the causes your NGO actively works towards.
               These selections help donors discover your organization.
             </p>
           </div>
 
-          <span className="rounded-full bg-[#E5EEE8] px-4 py-2 text-sm font-semibold text-[#123B32]">
+          <span className="rounded-full bg-[#E4EFE9] px-4 py-2 text-sm font-semibold text-[#094C3B]">
             {selectedIds.length} selected
           </span>
         </div>
 
         {loading ? (
-          <p className="mt-8 text-sm text-[#68736D]">
+          <p className="mt-8 text-sm text-[#5E6460]">
             Loading available causes...
           </p>
         ) : error && causes.length === 0 ? (
@@ -138,23 +139,23 @@ export default function NGOCausesSection() {
                     key={cause.id}
                     className={`flex cursor-pointer items-start gap-4 rounded-xl border p-5 transition ${
                       selected
-                        ? "border-[#123B32] bg-[#F1F6F2]"
-                        : "border-[#E6E9E4] bg-white hover:border-[#AABDB0]"
+                        ? "border-[#094C3B] bg-[#F4F6F4]"
+                        : "border-[#E4E6E3] bg-white hover:border-[#AABDB0]"
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={selected}
                       onChange={() => toggleCause(cause.id)}
-                      className="mt-1 h-4 w-4 accent-[#123B32]"
+                      className="mt-1 h-4 w-4 accent-[#094C3B]"
                     />
 
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-[#123B32]">
+                      <h3 className="font-semibold text-[#094C3B]">
                         {cause.name}
                       </h3>
 
-                      <p className="mt-2 text-sm leading-6 text-[#68736D]">
+                      <p className="mt-2 text-sm leading-6 text-[#5E6460]">
                         {cause.description || "No description available."}
                       </p>
 
@@ -170,7 +171,7 @@ export default function NGOCausesSection() {
             </div>
 
             {causes.length === 0 && (
-              <p className="mt-6 text-sm text-[#68736D]">
+              <p className="mt-6 text-sm text-[#5E6460]">
                 No active causes are currently available.
               </p>
             )}
@@ -187,8 +188,8 @@ export default function NGOCausesSection() {
               </p>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E9E4] pt-5">
-              <p className="text-xs text-[#68736D]">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E4E6E3] pt-5">
+              <p className="text-xs text-[#5E6460]">
                 You can update your selections at any time.
               </p>
 
@@ -196,7 +197,7 @@ export default function NGOCausesSection() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving || loading}
-                className="rounded-xl bg-[#123B32] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1B5144] disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-full bg-[#094C3B] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#07372B] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Save selected causes"}
               </button>

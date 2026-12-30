@@ -1,26 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Heart,
-  BookOpen,
-  Stethoscope,
-  Leaf,
-  Utensils,
-  PawPrint,
-  HandHeart,
-} from "lucide-react";
+import { HandHeart } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
+import Footer from "../components/layout/Footer.jsx";
+import CauseCard from "../components/causes/CauseCard.jsx";
 import { getPublicCauses } from "../services/publicService.js";
-
-const causeIcons = {
-  education: BookOpen,
-  healthcare: Stethoscope,
-  environment: Leaf,
-  "hunger-relief": Utensils,
-  "animal-welfare": PawPrint,
-};
 
 export default function Causes() {
   const { data, isLoading, isError, error } = useQuery({
@@ -98,47 +82,19 @@ export default function Causes() {
 
         {!isLoading && !isError && causes.length > 0 && (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {causes.map((cause) => {
-              const slug =
-                cause.slug ||
-                cause.name?.toLowerCase().replace(/\s+/g, "-");
-
-              const Icon = causeIcons[slug] || Heart;
-
-              return (
-                <article
-                  key={cause.id || slug}
-                  className="group rounded-2xl border border-[#E6E9E4] bg-white p-7 transition hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-sage text-forest">
-                    <Icon size={27} />
-                  </div>
-
-                  <h3 className="mt-6 text-xl font-bold text-charcoal">
-                    {cause.name}
-                  </h3>
-
-                  <p className="mt-3 min-h-16 text-sm leading-6 text-charcoal/65">
-                    {cause.description ||
-                      `Support initiatives working towards ${cause.name?.toLowerCase()}.`}
-                  </p>
-
-                  <Link
-                    to={`/causes/${slug}`}
-                    className="mt-6 inline-flex items-center gap-2 font-semibold text-forest hover:text-[#236653]"
-                  >
-                    Explore cause
-                    <ArrowRight
-                      size={17}
-                      className="transition group-hover:translate-x-1"
-                    />
-                  </Link>
-                </article>
-              );
-            })}
+            {causes.map((cause) => (
+              <CauseCard key={cause.id || cause.slug} cause={cause} />
+            ))}
           </div>
         )}
+
+        {!isLoading && !isError && causes.length > 0 && (
+          <p className="mt-8 text-xs text-[#7C827F]">
+            Photos are illustrative stock images. They do not necessarily show the organizations' beneficiaries.
+          </p>
+        )}
       </main>
+      <Footer />
     </div>
   );
 }

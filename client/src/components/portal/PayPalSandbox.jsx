@@ -19,7 +19,7 @@ const loadSdk = (clientId) =>
   });
 
 /** PayPal Sandbox checkout (USD). Orders are created and captured by OUR server; the browser never decides the outcome. */
-export default function PayPalSandbox() {
+export default function PayPalSandbox({ onPaid }) {
   const qc = useQueryClient();
   const cfg = useQuery({ queryKey: ["paypal-config"], queryFn: () => get("/donor/paypal/config") });
   // Payment history stays hidden until the donor asks for it, then loads one filtered page at a time.
@@ -62,7 +62,9 @@ export default function PayPalSandbox() {
               const r = await send("post", "/donor/paypal/capture-order", { orderId: data.orderID });
               setStatus(r.pending
                 ? { tone: "warn", text: r.message }
-                : { tone: "success", text: `Sandbox payment captured (${r.data.currency} ${r.data.amount}). Transaction ${r.data.captureId}.` });
+                : { tone: r.wallet?.reason === "RETRY" ? "warn" : "success", text: `${r.message} (Paid ${r.data.currency} ${r.data.amount}, transaction ${r.data.captureId}.)` });
+              ["donor-wallet", "donor-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+              onPaid?.();
             } catch (e) {
               setStatus({ tone: "error", text: `Payment failed: ${e.message}` });
             }
@@ -85,8 +87,8 @@ export default function PayPalSandbox() {
   }, [cfg.data, qc]);
 
   return (
-    <Section title="PayPal Sandbox donation (USD)" description="A separate test payment in US dollars.">
-      <Notice tone="sandbox" className="mb-4"><b>Sandbox mode.</b> {cfg.data?.notice ?? "PayPal runs in Sandbox with USD. It is separate from your simulated INR wallet and nothing is converted."} Use a PayPal sandbox buyer account; no real money moves.</Notice>
+    <Section title="Add funds with PayPal Sandbox (USD)" description="Pay in US dollars; the amount is added to your wallet in your wallet currency.">
+      <Notice tone="sandbox" className="mb-4"><b>Sandbox mode.</b> {cfg.data?.notice ?? "PayPal runs in Sandbox with USD. Successful payments are added to your wallet, converted to its currency."} Use a PayPal sandbox buyer account; no real money moves.</Notice>
       {cfg.isLoading && <PageLoader />}
       {cfg.isError && <Notice tone="error">{cfg.error.message}</Notice>}
       {cfg.data && !cfg.data.configured && (
@@ -107,7 +109,7 @@ export default function PayPalSandbox() {
           type="button"
           onClick={() => setShowHistory((v) => !v)}
           aria-expanded={showHistory}
-          className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-forest hover:bg-ivory"
+          className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold text-forest hover:bg-ivory"
         >
           {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           {showHistory ? "Hide sandbox payments" : "Show sandbox payments"}
@@ -123,7 +125,7 @@ export default function PayPalSandbox() {
                     type="button"
                     onClick={() => { setPeriod(id); setPage(1); }}
                     aria-pressed={period === id}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${period === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold ${period === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}
                   >
                     {label}
                   </button>
@@ -147,7 +149,7 @@ export default function PayPalSandbox() {
             {history.isError && <Notice tone="error" className="mt-3">{history.error.message}</Notice>}
             {history.data && (
               history.data.data.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#64716B]">
+                <p className="mt-4 rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#5E6460]">
                   No sandbox payments for this period and status.
                 </p>
               ) : (
@@ -155,17 +157,17 @@ export default function PayPalSandbox() {
                   <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
                     {history.data.data.map((p) => (
                       <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                        <span>{p.currency} {p.amount} · <span className="text-[#829087]">{p.orderId}</span></span>
-                        <span className="flex items-center gap-3"><span className="text-xs text-[#98A19B]">{dateTime(p.createdAt)}</span><StatusBadge value={p.status} /></span>
+                        <span>{p.currency} {p.amount} · <span className="text-[#7C827F]">{p.orderId}</span></span>
+                        <span className="flex items-center gap-3"><span className="text-xs text-[#979C99]">{dateTime(p.createdAt)}</span><StatusBadge value={p.status} /></span>
                       </li>
                     ))}
                   </ul>
-                  <div className="mt-3 flex items-center justify-between text-sm text-[#64716B]">
+                  <div className="mt-3 flex items-center justify-between text-sm text-[#5E6460]">
                     <span>{history.data.pagination.total} payment(s)</span>
                     <div className="flex items-center gap-2">
                       <button type="button" disabled={page <= 1} onClick={() => setPage((n) => n - 1)} className="rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-forest disabled:opacity-40">Previous</button>
                       <span>Page {history.data.pagination.page} / {Math.max(1, history.data.pagination.totalPages)}</span>
-                      <button type="button" disabled={page >= history.data.pagination.totalPages} onClick={() => setPage((n) => n + 1)} className="rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-forest disabled:opacity-40">Next</button>
+                      <button type="button" disabled={page >= history.data.pagination.totalPages} onClick={() => setPage((n) => n + 1)} className="rounded-full border border-border bg-white px-3 py-1.5 font-semibold text-forest disabled:opacity-40">Next</button>
                     </div>
                   </div>
                 </>

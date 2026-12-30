@@ -28,7 +28,7 @@ export default function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-2 hover:bg-sage"
+            className="rounded-full p-2 hover:bg-sage"
           >
             <X size={18} />
           </button>

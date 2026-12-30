@@ -1,18 +1,11 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import {
-  Search,
-  MapPin,
-  ShieldCheck,
-  HandHeart,
-  ArrowRight,
-  Building2,
-  X,
-} from "lucide-react";
+import { Search, Building2, X } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
+import Footer from "../components/layout/Footer.jsx";
+import NGOCard from "../components/ngos/NGOCard.jsx";
 import { getPublicNGOs } from "../services/publicService.js";
 
 export default function NGOs() {
@@ -30,7 +23,7 @@ export default function NGOs() {
     queryFn: getPublicNGOs,
   });
 
-  const allNGOs = data?.ngos || [];
+  const allNGOs = useMemo(() => data?.ngos || [], [data]);
 
   const cities = useMemo(() => {
     return [
@@ -124,7 +117,7 @@ export default function NGOs() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#E6E9E4] bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-[#E4E6E3] bg-white p-5 shadow-sm">
           <div className="grid gap-4 md:grid-cols-3">
             <div className="relative">
               <Search
@@ -187,6 +180,10 @@ export default function NGOs() {
             </span>{" "}
             verified organizations
           </p>
+
+          <p className="hidden text-xs text-[#7C827F] sm:block">
+            Tap “Verified” on any card to see what was checked.
+          </p>
         </div>
 
         {isLoading && (
@@ -230,75 +227,18 @@ export default function NGOs() {
         {!isLoading && !isError && filteredNGOs.length > 0 && (
           <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filteredNGOs.map((ngo) => (
-              <article
-                key={ngo.id}
-                className="flex flex-col rounded-2xl border border-[#E6E9E4] bg-white p-6 transition hover:-translate-y-1 hover:shadow-lg"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  {ngo.logoUrl && (
-                    <img
-                      src={ngo.logoUrl}
-                      alt={`${ngo.organizationName} — illustrative photo`}
-                      loading="lazy"
-                      onError={(e) => { e.currentTarget.style.display = "none"; }}
-                      className="-mx-6 -mt-6 mb-5 h-44 w-[calc(100%+3rem)] max-w-none rounded-t-2xl object-cover"
-                    />
-                  )}
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sage text-forest">
-                    <HandHeart size={25} />
-                  </div>
-
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sage px-3 py-1 text-xs font-semibold text-forest">
-                    <ShieldCheck size={14} />
-                    Verified
-                  </span>
-                </div>
-
-                <h3 className="mt-5 text-xl font-bold text-charcoal">
-                  {ngo.organizationName}
-                </h3>
-
-                <p className="mt-3 line-clamp-3 min-h-[72px] text-sm leading-6 text-charcoal/65">
-                  {ngo.description ||
-                    "An organization working to create meaningful social impact."}
-                </p>
-
-                {(ngo.city || ngo.state) && (
-                  <div className="mt-4 flex items-center gap-2 text-sm text-charcoal/60">
-                    <MapPin size={16} />
-                    {[ngo.city, ngo.state].filter(Boolean).join(", ")}
-                  </div>
-                )}
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {(ngo.causes || []).slice(0, 3).map((item) => {
-                    const name = item.cause?.name || item.name;
-
-                    return name ? (
-                      <span
-                        key={item.id || name}
-                        className="rounded-full bg-[#F7F5EF] px-3 py-1 text-xs font-medium text-charcoal/75"
-                      >
-                        {name}
-                      </span>
-                    ) : null;
-                  })}
-                </div>
-
-                <div className="mt-auto border-t border-gray-100 pt-5">
-                  <Link
-                    to={`/ngos/${ngo.id}`}
-                    className="inline-flex items-center gap-2 font-semibold text-forest hover:underline"
-                  >
-                    View organization
-                    <ArrowRight size={17} />
-                  </Link>
-                </div>
-              </article>
+              <NGOCard key={ngo.id} ngo={ngo} />
             ))}
           </div>
         )}
+
+        {!isLoading && !isError && filteredNGOs.length > 0 && (
+          <p className="mt-8 text-xs text-[#7C827F]">
+            Photos are illustrative and may be stock images. They do not necessarily show the organization's beneficiaries.
+          </p>
+        )}
       </main>
+      <Footer />
     </div>
   );
 }

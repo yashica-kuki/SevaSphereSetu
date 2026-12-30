@@ -15,5 +15,5 @@ const navigation = [
 ];
 
 export default function AdminLayout() {
-  return <PortalShell dark brandBadge="ADMIN" portalLabel="Administration" navigation={navigation} subtitle="Platform administration" />;
+  return <PortalShell dark brandBadge="ADMIN" portalLabel="Administration" navigation={navigation} subtitle="Platform administration" logoutRedirect="/admin/login" />;
 }

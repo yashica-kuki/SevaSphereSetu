@@ -2,16 +2,16 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
-export default function ProtectedRoute({ allowedRoles }) {
+export default function ProtectedRoute({ allowedRoles, loginPath = "/login" }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F5EF]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F8F6]">
         <div className="text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#E5EEE8] border-t-[#123B32]" />
-          <p className="mt-4 text-sm text-[#68736D]">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#E4EFE9] border-t-[#094C3B]" />
+          <p className="mt-4 text-sm text-[#5E6460]">
             Checking your session...
           </p>
         </div>
@@ -20,7 +20,7 @@ export default function ProtectedRoute({ allowedRoles }) {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to={loginPath} replace state={{ from: location }} />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

@@ -62,7 +62,7 @@ export default function DonorProfile() {
       <div role="tablist" className="mb-6 flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${tab === t.id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}>
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${tab === t.id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}>
             <t.icon size={16} /> {t.label}
           </button>
         ))}

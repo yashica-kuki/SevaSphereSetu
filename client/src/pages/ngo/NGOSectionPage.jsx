@@ -1,79 +1,15 @@
-
 import { useEffect, useState } from "react";
-import NGOCausesSection from "../../components/ngos/NGOCausesSection.jsx";
-import NGOInitiativesSection from "../../components/ngos/NGOInitiativesSection.jsx";
-import NGODonationsSection from "../../components/ngos/NGODonationsSection.jsx";
-import { useLocation } from "react-router-dom";
+import DonorPreview from "../../components/ngos/DonorPreview";
+import { useCountries, useCurrencies } from "../../lib/useCatalog";
+import { currencySymbol } from "../../lib/format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
-  Building2,
-  ShieldCheck,
-  FolderOpen,
-  HeartHandshake,
-  Wallet,
-  ChartNoAxesCombined,
-  FileText,
-  MessageSquare,
-  Settings,
   Save,
+  Eye,
   RefreshCw,
   Upload,
-  Download,
 } from "lucide-react";
-
-const sections = {
-  "/ngo/profile": {
-    title: "Organization Profile",
-    description: "Manage your NGO's legal details, mission, vision and contact information.",
-    icon: Building2,
-  },
-  "/ngo/verification": {
-    title: "NGO Verification",
-    description: "Track your organization's verification status and review requirements.",
-    icon: ShieldCheck,
-  },
-  "/ngo/documents": {
-    title: "Documents",
-    description: "Upload and manage your organization's verification documents.",
-    icon: FolderOpen,
-  },
-  "/ngo/causes": {
-    title: "Causes & Initiatives",
-    description: "Manage the causes and initiatives your organization works on.",
-    icon: HeartHandshake,
-  },
-  "/ngo/initiatives": {
-    title: "Initiatives",
-    description: "Create and manage projects your organization is working on.",
-    icon: HeartHandshake,
-  },
-  "/ngo/donations": {
-    title: "Donations",
-    description: "View donations allocated to your organization and their payout status.",
-    icon: Wallet,
-  },
-  "/ngo/analytics": {
-    title: "Analytics",
-    description: "Understand donation trends, donor activity and cause-wise performance.",
-    icon: ChartNoAxesCombined,
-  },
-  "/ngo/impact-reports": {
-    title: "Impact Reports",
-    description: "Create and manage reports about your organization's impact.",
-    icon: FileText,
-  },
-  "/ngo/contact": {
-    title: "Contact Support",
-    description: "Get help with your organization account and platform activities.",
-    icon: MessageSquare,
-  },
-  "/ngo/settings": {
-    title: "Settings",
-    description: "Manage your organization portal preferences and account settings.",
-    icon: Settings,
-  },
-};
 
 const fetchProfile = async () => {
   const response = await fetch("/api/ngo/profile", {
@@ -109,7 +45,7 @@ const initialForm = {
 
 const Field = ({ label, name, value, onChange, type = "text", placeholder }) => (
   <div>
-    <label className="mb-2 block text-sm font-medium text-[#34483F]" htmlFor={name}>
+    <label className="mb-2 block text-sm font-medium text-[#2A2D2B]" htmlFor={name}>
       {label}
     </label>
     <input
@@ -119,14 +55,14 @@ const Field = ({ label, name, value, onChange, type = "text", placeholder }) => 
       value={value ?? ""}
       onChange={onChange}
       placeholder={placeholder || `Enter ${label.toLowerCase()}`}
-      className="w-full rounded-xl border border-[#DCE3DC] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#123B32] focus:ring-2 focus:ring-[#123B32]/10"
+      className="w-full rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#094C3B] focus:ring-2 focus:ring-[#094C3B]/10"
     />
   </div>
 );
 
 const TextAreaField = ({ label, name, value, onChange, placeholder }) => (
   <div>
-    <label className="mb-2 block text-sm font-medium text-[#34483F]" htmlFor={name}>
+    <label className="mb-2 block text-sm font-medium text-[#2A2D2B]" htmlFor={name}>
       {label}
     </label>
     <textarea
@@ -136,7 +72,7 @@ const TextAreaField = ({ label, name, value, onChange, placeholder }) => (
       value={value ?? ""}
       onChange={onChange}
       placeholder={placeholder || `Enter ${label.toLowerCase()}`}
-      className="w-full resize-y rounded-xl border border-[#DCE3DC] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#123B32] focus:ring-2 focus:ring-[#123B32]/10"
+      className="w-full resize-y rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#094C3B] focus:ring-2 focus:ring-[#094C3B]/10"
     />
   </div>
 );
@@ -153,410 +89,14 @@ const statusStyles = {
 };
 
 
-const fetchDocuments = async () => {
-  const response = await fetch("/api/ngo/documents", {
-    credentials: "include",
-  });
-
-  const result = await response.json();
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || "Unable to load documents.");
-  }
-
-  return result.data;
-};
-
-const documentTypes = [
-  { value: "REGISTRATION_CERTIFICATE", label: "Registration Certificate" },
-  { value: "PAN_CARD", label: "PAN Card" },
-  { value: "TAX_CERTIFICATE", label: "Tax Certificate" },
-  { value: "BANK_PROOF", label: "Bank Proof" },
-  { value: "OTHER", label: "Other Document" },
-];
-
-const documentStatusStyles = {
-  PENDING: "bg-yellow-100 text-yellow-800",
-  UNDER_REVIEW: "bg-blue-100 text-blue-800",
-  APPROVED: "bg-green-100 text-green-800",
-  REJECTED: "bg-red-100 text-red-800",
-  ACTION_REQUIRED: "bg-orange-100 text-orange-800",
-};
-
-function DocumentsSection() {
+export function ProfileSection() {
   const queryClient = useQueryClient();
-
-  const [documentType, setDocumentType] = useState(
-    "REGISTRATION_CERTIFICATE"
-  );
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [downloadingId, setDownloadingId] = useState(null);
-
-  const {
-    data: documents = [],
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ["ngo-documents"],
-    queryFn: fetchDocuments,
-  });
-
-  const handleFileChange = (event) => {
-    const file = event.target.files?.[0];
-
-    if (!file) {
-      setSelectedFile(null);
-      return;
-    }
-
-    const allowedTypes = [
-      "application/pdf",
-      "image/jpeg",
-      "image/png",
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      toast.error("Only PDF, JPG and PNG files are allowed.");
-      event.target.value = "";
-      setSelectedFile(null);
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("File size must not exceed 5 MB.");
-      event.target.value = "";
-      setSelectedFile(null);
-      return;
-    }
-
-    setSelectedFile(file);
-  };
-
-  const handleUpload = async (event) => {
-    event.preventDefault();
-
-    if (!selectedFile) {
-      toast.error("Please select a document.");
-      return;
-    }
-
-    const payload = new FormData();
-
-    // Append type before document so Multer receives the field first.
-    payload.append("type", documentType);
-    payload.append("document", selectedFile);
-
-    setUploading(true);
-
-    try {
-      const response = await fetch("/api/ngo/documents", {
-        method: "POST",
-        credentials: "include",
-        body: payload,
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Document upload failed.");
-      }
-
-      toast.success("Document uploaded successfully.");
-
-      setSelectedFile(null);
-      event.target.reset();
-
-      await queryClient.invalidateQueries({
-        queryKey: ["ngo-documents"],
-      });
-    } catch (err) {
-      toast.error(err.message || "Unable to upload document.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleDownload = async (document) => {
-    setDownloadingId(document.id);
-
-    try {
-      const response = await fetch(
-        `/api/ngo/documents/${document.id}/download`,
-        {
-          credentials: "include",
-        }
-      );
-
-      if (!response.ok) {
-        let message = "Unable to download document.";
-
-        try {
-          const result = await response.json();
-          message = result.message || message;
-        } catch {
-          // Keep the default error message.
-        }
-
-        throw new Error(message);
-      }
-
-      const blob = await response.blob();
-      const objectUrl = window.URL.createObjectURL(blob);
-
-      const link = window.document.createElement("a");
-      link.href = objectUrl;
-      link.download = document.fileName || "ngo-document";
-      window.document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      window.URL.revokeObjectURL(objectUrl);
-    } catch (err) {
-      toast.error(err.message || "Unable to download document.");
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  const formatFileSize = (bytes) => {
-    if (!bytes) return "Unknown size";
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  const formatDate = (date) => {
-    if (!date) return "—";
-
-    return new Date(date).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#E5EEE8] text-[#123B32]">
-            <Upload size={23} />
-          </div>
-
-          <div>
-            <h2 className="text-lg font-bold text-[#123B32]">
-              Upload verification document
-            </h2>
-            <p className="mt-1 text-sm text-[#68736D]">
-              Submit your organization's documents for verification.
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleUpload} className="mt-6 space-y-5">
-          <div>
-            <label
-              htmlFor="documentType"
-              className="mb-2 block text-sm font-medium text-[#34483F]"
-            >
-              Document type
-            </label>
-
-            <select
-              id="documentType"
-              value={documentType}
-              onChange={(event) => setDocumentType(event.target.value)}
-              className="w-full rounded-xl border border-[#DCE3DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#123B32] md:max-w-lg"
-            >
-              {documentTypes.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="ngoDocument"
-              className="mb-2 block text-sm font-medium text-[#34483F]"
-            >
-              Select document
-            </label>
-
-            <input
-              id="ngoDocument"
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-              onChange={handleFileChange}
-              className="block w-full rounded-xl border border-[#DCE3DC] bg-white p-3 text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-[#E5EEE8] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#123B32]"
-            />
-
-            <p className="mt-2 text-xs text-[#68736D]">
-              Accepted formats: PDF, JPG, PNG. Maximum size: 5 MB.
-            </p>
-
-            {selectedFile && (
-              <p className="mt-3 text-sm text-[#34483F]">
-                Selected: <strong>{selectedFile.name}</strong>
-                {" · "}
-                {formatFileSize(selectedFile.size)}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={uploading || !selectedFile}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#123B32] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1B5144] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Upload size={17} />
-            {uploading ? "Uploading..." : "Upload document"}
-          </button>
-        </form>
-      </section>
-
-      <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-[#123B32]">
-              Uploaded documents
-            </h2>
-            <p className="mt-1 text-sm text-[#68736D]">
-              Track the review status of each submitted document.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#DCE3DC] px-4 py-2 text-sm font-medium text-[#123B32]"
-          >
-            <RefreshCw size={15} />
-            Refresh
-          </button>
-        </div>
-
-        {isLoading ? (
-          <p className="mt-6 text-sm text-[#68736D]">
-            Loading documents...
-          </p>
-        ) : isError ? (
-          <div className="mt-6 rounded-xl bg-red-50 p-4">
-            <p className="text-sm text-red-700">
-              {error.message || "Unable to load documents."}
-            </p>
-            <button
-              onClick={() => refetch()}
-              className="mt-3 text-sm font-semibold text-red-700 underline"
-            >
-              Try again
-            </button>
-          </div>
-        ) : documents.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-dashed border-[#DCE3DC] p-10 text-center">
-            <FolderOpen
-              size={35}
-              className="mx-auto text-[#8A9990]"
-            />
-            <p className="mt-3 font-semibold text-[#123B32]">
-              No documents uploaded yet
-            </p>
-            <p className="mt-1 text-sm text-[#68736D]">
-              Upload your organization's verification documents above.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-6 space-y-4">
-            {documents.map((document) => {
-              const typeLabel =
-                documentTypes.find(
-                  (type) => type.value === document.type
-                )?.label || document.type;
-
-              return (
-                <div
-                  key={document.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-[#E6E9E4] p-4 md:flex-row md:items-center"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E5EEE8] text-[#123B32]">
-                      <FileText size={21} />
-                    </div>
-
-                    <div className="min-w-0">
-                      <h3 className="break-words text-sm font-semibold text-[#123B32]">
-                        {typeLabel}
-                      </h3>
-
-                      <p className="mt-1 break-all text-xs text-[#68736D]">
-                        {document.fileName}
-                      </p>
-
-                      <p className="mt-1 text-xs text-[#68736D]">
-                        {formatFileSize(document.fileSize)}
-                        {" · "}
-                        Uploaded {formatDate(document.createdAt)}
-                      </p>
-
-                      {document.reviewReason && (
-                        <p className="mt-2 rounded-lg bg-orange-50 p-2 text-xs text-orange-800">
-                          Review note: {document.reviewReason}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-3">
-                    <span
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${documentStatusStyles[document.reviewStatus] ||
-                        "bg-gray-100 text-gray-700"
-                        }`}
-                    >
-                      {(document.reviewStatus || "PENDING").replaceAll(
-                        "_",
-                        " "
-                      )}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDownload(document)}
-                      disabled={downloadingId === document.id}
-                      className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3DC] px-3 py-2 text-xs font-semibold text-[#123B32] hover:bg-[#F5F8F5] disabled:opacity-50"
-                    >
-                      <Download size={15} />
-                      {downloadingId === document.id
-                        ? "Downloading..."
-                        : "Download"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-
-export default function NGOSectionPage() {
-  const location = useLocation();
-  const queryClient = useQueryClient();
-  const section = sections[location.pathname];
-
-  const isProfilePage = location.pathname === "/ngo/profile";
-  const isDocumentsPage = location.pathname === "/ngo/documents";
-  const isCausesPage = location.pathname === "/ngo/causes";
-  const isInitiativesPage = location.pathname === "/ngo/initiatives";
-  const isDonationsPage = location.pathname === "/ngo/donations";
 
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [galleryInput, setGalleryInput] = useState("");
+  const [previewing, setPreviewing] = useState(false);
 
   const {
     data: profile,
@@ -567,7 +107,6 @@ export default function NGOSectionPage() {
   } = useQuery({
     queryKey: ["ngo-profile"],
     queryFn: fetchProfile,
-    enabled: isProfilePage,
   });
 
   useEffect(() => {
@@ -586,15 +125,29 @@ export default function NGOSectionPage() {
       city: profile.city || "",
       state: profile.state || "",
       country: profile.country || "India",
+      countryCode: profile.countryCode || "IN",
+      payoutCurrency: profile.payoutCurrency || "INR",
+      registrationAuthority: profile.registrationAuthority || "",
+      darpanId: profile.darpanId || "",
+      has12A: Boolean(profile.has12A),
+      has80G: Boolean(profile.has80G),
+      csr1Number: profile.csr1Number || "",
+      establishedYear: profile.establishedYear ?? "",
       minimumDonation: profile.minimumDonation ?? "",
       logoUrl: profile.logoUrl || "",
       galleryUrls: profile.galleryUrls || [],
     });
   }, [profile]);
 
-  if (!section) return null;
+  const countries = useCountries();
+  const currencies = useCurrencies();
+  const isIndia = form.countryCode === "IN";
 
-  const Icon = section.icon;
+  const handleCountry = (event) => {
+    const c = countries.data?.find((x) => x.code === event.target.value);
+    if (!c) return;
+    setForm((previous) => ({ ...previous, countryCode: c.code, country: c.name, payoutCurrency: c.currency || previous.payoutCurrency }));
+  };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -641,6 +194,51 @@ export default function NGOSectionPage() {
     }));
   };
 
+  const handleLogoUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      toast.error("Please select a JPG, PNG, or WebP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Logo image must be 5 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    const body = new FormData();
+    body.append("logo", file);
+    setUploadingLogo(true);
+
+    try {
+      const response = await fetch("/api/ngo/profile/logo", {
+        method: "POST",
+        credentials: "include",
+        body,
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to upload logo.");
+      }
+      setForm((previous) => ({
+        ...previous,
+        logoUrl: result.data?.logoUrl || previous.logoUrl,
+      }));
+      await queryClient.invalidateQueries({ queryKey: ["ngo-profile"] });
+      toast.success("Logo uploaded to cloud storage.");
+    } catch (err) {
+      toast.error(err.message || "Unable to upload logo.");
+    } finally {
+      setUploadingLogo(false);
+      event.target.value = "";
+    }
+  };
+
   const handleSave = async (event) => {
     event.preventDefault();
 
@@ -660,8 +258,15 @@ export default function NGOSectionPage() {
       return;
     }
 
+    const year = form.establishedYear === "" ? null : Number(form.establishedYear);
     const payload = {
       ...form,
+      establishedYear: year,
+      registrationAuthority: form.registrationAuthority.trim() || null,
+      // India-only credentials are sent only for Indian NGOs (the server rejects them otherwise).
+      ...(isIndia
+        ? { darpanId: form.darpanId.trim() || null, csr1Number: form.csr1Number.trim() || null }
+        : { darpanId: undefined, csr1Number: undefined, has12A: undefined, has80G: undefined }),
       organizationName: form.organizationName.trim(),
       country: form.country.trim(),
       minimumDonation,
@@ -689,6 +294,8 @@ export default function NGOSectionPage() {
         queryKey: ["ngo-profile"],
       });
 
+      queryClient.invalidateQueries({ queryKey: ["ngo-verification"] });
+
       toast.success("Organization profile updated successfully.");
     } catch (err) {
       toast.error(err.message || "Something went wrong.");
@@ -699,43 +306,8 @@ export default function NGOSectionPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <p className="text-sm font-medium text-[#B18A43]">NGO WORKSPACE</p>
-        <h1 className="mt-2 text-3xl font-bold text-[#123B32]">
-          {section.title}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68736D]">
-          {section.description}
-        </p>
-      </div>
-
-      {!isProfilePage ? (
-        isDocumentsPage ? (
-          <DocumentsSection />
-        ) : isCausesPage ? (
-          <NGOCausesSection />
-        ) : isInitiativesPage ? (
-          <NGOInitiativesSection />
-        ) : isDonationsPage ? (
-          <NGODonationsSection />
-        ) : (
-          <div className="rounded-2xl border border-[#E6E9E4] bg-white p-8">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E5EEE8] text-[#123B32]">
-              <Icon size={27} />
-            </div>
-
-            <h2 className="mt-5 text-lg font-bold text-[#123B32]">
-              This section is being implemented
-            </h2>
-
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#68736D]">
-              Your organization profile and document management are now
-              connected. Other portal modules will be implemented next.
-            </p>
-          </div>
-        )
-      ) : isLoading ? (
-        <div className="rounded-2xl border border-[#E6E9E4] bg-white p-8 text-sm text-[#68736D]">
+      {isLoading ? (
+        <div className="rounded-2xl border border-[#E4E6E3] bg-white p-8 text-sm text-[#5E6460]">
           Loading organization profile...
         </div>
       ) : isError ? (
@@ -745,7 +317,7 @@ export default function NGOSectionPage() {
           </p>
           <button
             onClick={() => refetch()}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#123B32] px-4 py-2 text-sm font-medium text-white"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#094C3B] px-4 py-2 text-sm font-medium text-white"
           >
             <RefreshCw size={16} />
             Try again
@@ -753,10 +325,10 @@ export default function NGOSectionPage() {
         </div>
       ) : (
         <>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E6E9E4] bg-white p-5">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E4E6E3] bg-white p-5">
             <div>
-              <p className="text-sm text-[#68736D]">Verification status</p>
-              <p className="mt-1 text-sm text-[#34483F]">
+              <p className="text-sm text-[#5E6460]">Verification status</p>
+              <p className="mt-1 text-sm text-[#2A2D2B]">
                 This status is managed by the SevaSphere verification team.
               </p>
             </div>
@@ -768,9 +340,17 @@ export default function NGOSectionPage() {
             </span>
           </div>
 
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => setPreviewing(true)} className="inline-flex items-center gap-2 rounded-full border border-forest px-5 py-2.5 text-sm font-semibold text-forest hover:bg-sage">
+              <Eye size={16} /> Preview as Donor
+            </button>
+            <p className="text-sm text-[#5E6460]">See your card and profile, and why a clear description matters.</p>
+          </div>
+          {previewing && <DonorPreview form={form} status={profile.status} ngoId={profile.id} onClose={() => setPreviewing(false)} />}
+
           <form onSubmit={handleSave} className="space-y-6">
-            <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-              <h2 className="mb-5 text-lg font-bold text-[#123B32]">
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-5 text-lg font-bold text-[#094C3B]">
                 Organization details
               </h2>
 
@@ -812,8 +392,8 @@ export default function NGOSectionPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-              <h2 className="mb-5 text-lg font-bold text-[#123B32]">
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-5 text-lg font-bold text-[#094C3B]">
                 Mission and vision
               </h2>
               <div className="space-y-5">
@@ -832,8 +412,8 @@ export default function NGOSectionPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-              <h2 className="mb-5 text-lg font-bold text-[#123B32]">
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-5 text-lg font-bold text-[#094C3B]">
                 Contact and location
               </h2>
 
@@ -844,12 +424,13 @@ export default function NGOSectionPage() {
                   value={form.phone}
                   onChange={handleChange}
                 />
-                <Field
-                  label="Country *"
-                  name="country"
-                  value={form.country}
-                  onChange={handleChange}
-                />
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-[#2A2D2B]" htmlFor="countryCode">Country *</label>
+                  <select id="countryCode" name="countryCode" value={form.countryCode} onChange={handleCountry}
+                    className="w-full rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none focus:border-[#094C3B] focus:ring-2 focus:ring-[#094C3B]/10">
+                    {(countries.data ?? [{ code: form.countryCode, name: form.country }]).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </select>
+                </div>
                 <Field
                   label="City"
                   name="city"
@@ -874,13 +455,38 @@ export default function NGOSectionPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-              <h2 className="mb-5 text-lg font-bold text-[#123B32]">
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-1 text-lg font-bold text-[#094C3B]">Credentials</h2>
+              <p className="mb-5 text-xs text-[#5E6460]">Shown to donors as self-declared details. Our team checks them against your uploaded documents during verification.</p>
+              <div className="grid gap-5 md:grid-cols-2">
+                <Field label="Year established" name="establishedYear" type="number" value={form.establishedYear} onChange={handleChange} placeholder="e.g. 2008" />
+                {!isIndia && <Field label="Registration authority" name="registrationAuthority" value={form.registrationAuthority} onChange={handleChange} placeholder="e.g. Charity Commission, IRS 501(c)(3)" />}
+                {isIndia && <Field label="NGO DARPAN ID" name="darpanId" value={form.darpanId} onChange={handleChange} placeholder="e.g. MH/2019/0123456" />}
+                {isIndia && <Field label="CSR-1 registration number" name="csr1Number" value={form.csr1Number} onChange={handleChange} placeholder="e.g. CSR00012345" />}
+              </div>
+              {isIndia && (
+                <div className="mt-5 flex flex-wrap gap-6 text-sm">
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.has12A} onChange={(e) => setForm((p) => ({ ...p, has12A: e.target.checked }))} /> We hold a 12A registration</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.has80G} onChange={(e) => setForm((p) => ({ ...p, has80G: e.target.checked }))} /> We hold an 80G certificate</label>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-5 text-lg font-bold text-[#094C3B]">
                 Donation preferences
               </h2>
               <div className="max-w-md">
+                <div className="mb-5">
+                  <label className="mb-2 block text-sm font-medium text-[#2A2D2B]" htmlFor="payoutCurrency">Currency you receive donations in</label>
+                  <select id="payoutCurrency" name="payoutCurrency" value={form.payoutCurrency} onChange={handleChange}
+                    className="w-full rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none focus:border-[#094C3B] focus:ring-2 focus:ring-[#094C3B]/10">
+                    {(currencies.data ?? [{ code: form.payoutCurrency, name: form.payoutCurrency }]).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-[#5E6460]">Donors can give in any currency; we convert for you. This can't be changed once you have received a donation.</p>
+                </div>
                 <Field
-                  label="Minimum donation (₹)"
+                  label={`Minimum donation (${currencySymbol(form.payoutCurrency)} ${form.payoutCurrency})`}
                   name="minimumDonation"
                   type="number"
                   value={form.minimumDonation}
@@ -888,15 +494,37 @@ export default function NGOSectionPage() {
                   placeholder="e.g. 100"
                 />
               </div>
-              <p className="mt-2 text-xs text-[#68736D]">
+              <p className="mt-2 text-xs text-[#5E6460]">
                 Leave empty if your organization has no minimum donation.
               </p>
             </section>
 
-            <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-              <h2 className="mb-5 text-lg font-bold text-[#123B32]">
+            <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+              <h2 className="mb-5 text-lg font-bold text-[#094C3B]">
                 Organization images
               </h2>
+
+              <div className="mb-5 rounded-xl border border-dashed border-[#BFD9CC] bg-ivory/60 p-4">
+                <p className="text-sm font-medium text-[#2A2D2B]">
+                  Upload organization logo (JPG, PNG, WebP — max 5 MB)
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#094C3B] bg-white px-4 py-2 text-xs font-semibold text-[#094C3B] transition hover:bg-sage">
+                    <Upload size={14} />
+                    {uploadingLogo ? "Uploading..." : "Choose logo file"}
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp"
+                      disabled={uploadingLogo}
+                      onChange={handleLogoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="text-xs text-[#5E6460]">
+                    Uploaded to Cloudinary and saved automatically.
+                  </span>
+                </div>
+              </div>
 
               <Field
                 label="Logo image URL"
@@ -904,7 +532,7 @@ export default function NGOSectionPage() {
                 type="url"
                 value={form.logoUrl}
                 onChange={handleChange}
-                placeholder="https://example.com/logo.png"
+                placeholder="https://res.cloudinary.com/... or https://example.com/logo.png"
               />
 
               {form.logoUrl && (
@@ -912,7 +540,7 @@ export default function NGOSectionPage() {
                   <img
                     src={form.logoUrl}
                     alt="Organization logo preview"
-                    className="h-24 w-24 rounded-xl border border-[#E6E9E4] object-cover"
+                    className="h-24 w-24 rounded-xl border border-[#E4E6E3] object-cover"
                     onError={(event) => {
                       event.currentTarget.style.display = "none";
                     }}
@@ -921,7 +549,7 @@ export default function NGOSectionPage() {
               )}
 
               <div className="mt-6">
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                   Gallery image URLs (maximum 10)
                 </label>
 
@@ -931,12 +559,12 @@ export default function NGOSectionPage() {
                     value={galleryInput}
                     onChange={(event) => setGalleryInput(event.target.value)}
                     placeholder="https://example.com/image.png"
-                    className="min-w-0 flex-1 rounded-xl border border-[#DCE3DC] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                    className="min-w-0 flex-1 rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                   />
                   <button
                     type="button"
                     onClick={addGalleryImage}
-                    className="rounded-xl border border-[#123B32] px-5 py-3 text-sm font-semibold text-[#123B32]"
+                    className="rounded-full border border-[#094C3B] px-5 py-3 text-sm font-semibold text-[#094C3B]"
                   >
                     Add image
                   </button>
@@ -949,7 +577,7 @@ export default function NGOSectionPage() {
                         <img
                           src={url}
                           alt="Organization gallery"
-                          className="h-28 w-full rounded-xl border border-[#E6E9E4] object-cover"
+                          className="h-28 w-full rounded-xl border border-[#E4E6E3] object-cover"
                         />
                         <button
                           type="button"
@@ -969,7 +597,7 @@ export default function NGOSectionPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#123B32] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1B5144] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-full bg-[#094C3B] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#07372B] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Save size={17} />
                 {saving ? "Saving..." : "Save changes"}

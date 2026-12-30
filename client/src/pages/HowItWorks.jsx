@@ -15,6 +15,7 @@ import {
 
 import Navbar from "../components/layout/Navbar.jsx";
 
+import Footer from "../components/layout/Footer.jsx";
 const donorSteps = [
   {
     icon: UserPlus,
@@ -94,7 +95,7 @@ const agentSteps = [
     ai: false,
     title: "Find candidate NGOs",
     description:
-      "Loads only verified, active NGOs from the database along with their causes and impact-report history.",
+      "Considers only verified, active partner NGOs along with their causes and impact-report history.",
   },
   {
     icon: CheckCircle2,
@@ -122,7 +123,7 @@ const agentSteps = [
     ai: false,
     title: "Execute the donation",
     description:
-      "One locked database transaction moves the money and records the ledger. Retries cannot double-charge because of idempotency keys.",
+      "One atomic transaction allocates the funds and records the ledger, with duplicate-protection so retries never double-charge.",
   },
   {
     icon: FileText,
@@ -179,7 +180,7 @@ export default function HowItWorks() {
               return (
                 <article
                   key={step.title}
-                  className="rounded-2xl border border-[#E6E9E4] bg-white p-7"
+                  className="rounded-2xl border border-[#E4E6E3] bg-white p-7"
                 >
                   <div className="flex items-center justify-between">
                     <span className="flex h-9 w-9 items-center justify-center rounded-full bg-forest text-sm font-bold text-white">
@@ -225,7 +226,7 @@ export default function HowItWorks() {
               return (
                 <article
                   key={step.title}
-                  className="rounded-2xl border border-[#E6E9E4] bg-white p-7"
+                  className="rounded-2xl border border-[#E4E6E3] bg-white p-7"
                 >
                   <div className="flex items-center justify-between">
                     <span className="flex h-9 w-9 items-center justify-center rounded-full bg-forest text-sm font-bold text-white">
@@ -320,13 +321,14 @@ export default function HowItWorks() {
 
           <Link
             to="/causes"
-            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 font-semibold text-forest hover:bg-[#e7c47e]"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 font-semibold text-forest hover:bg-gold-light"
           >
             Explore causes
             <ArrowRight size={18} />
           </Link>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

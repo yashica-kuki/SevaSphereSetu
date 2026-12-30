@@ -36,21 +36,20 @@ export const decideVerification = async (ngoId, decision, note = "") => {
   return response.data;
 };
 
-export const downloadNGODocument = async (documentId) => {
+export const getNGODocumentSignedUrl = async (documentId) => {
   const response = await api.get(
-    `${BASE_URL}/documents/${documentId}/download`,
-    { responseType: "blob" }
+    `${BASE_URL}/documents/${documentId}/signed-url`
   );
+  return response.data;
+};
 
-  const blob = new Blob([response.data]);
-  const objectUrl = window.URL.createObjectURL(blob);
+export const downloadNGODocument = async (documentId) => {
+  const result = await getNGODocumentSignedUrl(documentId);
+  const signedUrl = result?.data?.signedUrl;
 
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = `ngo-document-${documentId}`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  if (!signedUrl) {
+    throw new Error("Unable to generate signed document URL.");
+  }
 
-  window.URL.revokeObjectURL(objectUrl);
+  window.open(signedUrl, "_blank", "noopener,noreferrer");
 };

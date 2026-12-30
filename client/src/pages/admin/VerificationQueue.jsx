@@ -19,7 +19,7 @@ export default function VerificationQueue() {
   return (
     <>
       <PageHeader title="NGO verification" subtitle="Open an application to review documents and approve, reject or request corrections." />
-      <div className="mb-4 flex gap-2">{[["queue", "Needs review"], ["all", "All NGOs"]].map(([id, l]) => <button key={id} onClick={() => setScope(id)} className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${scope === id ? "bg-forest text-white" : "border border-border bg-white text-forest"}`}>{l}</button>)}</div>
+      <div className="mb-4 flex gap-2">{[["queue", "Needs review"], ["all", "All NGOs"]].map(([id, l]) => <button key={id} onClick={() => setScope(id)} className={`rounded-full px-4 py-2.5 text-sm font-semibold ${scope === id ? "bg-forest text-white" : "border border-border bg-white text-forest"}`}>{l}</button>)}</div>
       <ServerGrid key={scope} endpoint="/admin/grids/verifications" extraParams={{ scope: scope === "all" ? "all" : undefined }} columns={cols} searchPlaceholder="Search NGO, email or city…" emptyMessage="No applications in this view." onRowClicked={(r) => nav(`/admin/verifications/${r.id}`)} />
     </>
   );

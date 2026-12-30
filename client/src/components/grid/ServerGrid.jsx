@@ -8,9 +8,9 @@ import api from "../../services/api";
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 const theme = themeQuartz.withParams({
-  accentColor: "#123B32",
-  headerBackgroundColor: "#E5EEE8",
-  headerTextColor: "#123B32",
+  accentColor: "#094C3B",
+  headerBackgroundColor: "#E4EFE9",
+  headerTextColor: "#094C3B",
   fontFamily: "Inter, system-ui, sans-serif",
   borderRadius: 10,
   wrapperBorderRadius: 14,
@@ -114,7 +114,7 @@ export default function ServerGrid({
     <div className="surface-card overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
         <div className="relative min-w-[200px] flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#829087]" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7C827F]" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -124,7 +124,7 @@ export default function ServerGrid({
           />
         </div>
         <div className="relative">
-          <button type="button" onClick={() => setShowCols((v) => !v)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-medium text-forest hover:bg-ivory">
+          <button type="button" onClick={() => setShowCols((v) => !v)} className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2.5 text-sm font-medium text-forest hover:bg-ivory">
             <Columns3 size={16} /> Columns
           </button>
           {showCols && (
@@ -138,11 +138,11 @@ export default function ServerGrid({
             </div>
           )}
         </div>
-        <button type="button" onClick={() => gridRef.current?.api.refreshInfiniteCache()} className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-medium text-forest hover:bg-ivory" aria-label="Refresh">
+        <button type="button" onClick={() => gridRef.current?.api.refreshInfiniteCache()} className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2.5 text-sm font-medium text-forest hover:bg-ivory" aria-label="Refresh">
           <RefreshCw size={16} />
         </button>
         {csv && (
-          <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded-xl bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#194c40]">
+          <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded-full bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#07372B]">
             <Download size={16} /> Export CSV
           </button>
         )}
@@ -168,7 +168,7 @@ export default function ServerGrid({
           onRowClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data) : undefined}
           rowSelection={undefined}
           suppressCellFocus
-          overlayNoRowsTemplate={`<span style="color:#64716B">${emptyMessage}</span>`}
+          overlayNoRowsTemplate={`<span style="color:#5E6460">${emptyMessage}</span>`}
           getRowId={(p) => p.data?.id}
         />
         {state.loading && (
@@ -177,7 +177,7 @@ export default function ServerGrid({
           </div>
         )}
       </div>
-      {state.total === 0 && !state.loading && !state.error && <p className="border-t border-border px-4 py-3 text-center text-sm text-[#64716B]">{emptyMessage}</p>}
+      {state.total === 0 && !state.loading && !state.error && <p className="border-t border-border px-4 py-3 text-center text-sm text-[#5E6460]">{emptyMessage}</p>}
     </div>
   );
 }

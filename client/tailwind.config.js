@@ -5,24 +5,37 @@ export default {
   theme: {
     extend: {
       colors: {
-        forest: "#123B32",
-        ivory: "#F7F5EF",
-        gold: "#D6AD60",
-        sage: "#E5EEE8",
-        charcoal: "#26332F",
-        border: "#E6E9E4"
+        forest: "#094C3B",
+        ivory: "#F7F8F6",
+        sage: "#E4EFE9",
+        charcoal: "#1D1E1D",
+        border: "#E4E6E3",
+        // Warm saffron/marigold gold. Use gold-dark for text on light surfaces.
+        gold: {
+          DEFAULT: "#F4B942",
+          light: "#F8CB73",
+          soft: "#FDF1D8",
+          dark: "#8A5A00",
+        },
+        // Warm human accent: hearts, story tags, milestone badges.
+        terracotta: {
+          DEFAULT: "#D96B43",
+          soft: "#FBE6DC",
+        },
       },
       fontFamily: {
-        sans: ["Inter", "sans-serif"]
+        sans: ["Inter", "sans-serif"],
+        // Warm editorial display face for hero and section headings. Forms, tables and INR figures stay on Inter.
+        display: ["Fraunces", "Georgia", "serif"],
       },
       boxShadow: {
-        soft: "0 4px 24px rgba(18, 59, 50, 0.06)"
+        soft: "0 4px 24px rgba(9, 76, 59, 0.07)",
       },
       borderRadius: {
         xl: "1rem",
-        "2xl": "1.25rem"
-      }
-    }
+        "2xl": "1.25rem",
+      },
+    },
   },
-  plugins: []
+  plugins: [],
 };

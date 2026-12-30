@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 // Loaded up-front: the landing page, login, and the route guard.
 import Home from "./pages/Home.jsx";
@@ -17,6 +17,9 @@ const NGODetails = lazy(() => import("./pages/NGODetails.jsx"));
 const Impact = lazy(() => import("./pages/Impact.jsx"));
 const Stories = lazy(() => import("./pages/Stories.jsx"));
 const Contact = lazy(() => import("./pages/Contact.jsx"));
+const Privacy = lazy(() => import("./pages/Privacy.jsx"));
+const Terms = lazy(() => import("./pages/Terms.jsx"));
+const RefundPolicy = lazy(() => import("./pages/RefundPolicy.jsx"));
 const Signup = lazy(() => import("./pages/Signup.jsx"));
 const DashboardHome = lazy(() => import("./pages/DashboardHome.jsx"));
 
@@ -36,12 +39,10 @@ const DonorContact = lazy(() => import("./pages/donor/DonorContact.jsx"));
 // NGO portal
 const NGOLayout = lazy(() => import("./components/layout/NGOLayout.jsx"));
 const NGOHome = lazy(() => import("./pages/ngo/NGOHome.jsx"));
-const NGOSectionPage = lazy(() => import("./pages/ngo/NGOSectionPage.jsx"));
+const NGOOrganization = lazy(() => import("./pages/ngo/NGOOrganization.jsx"));
 const NGOVerification = lazy(() => import("./pages/ngo/NGOVerification.jsx"));
 const NGODonations = lazy(() => import("./pages/ngo/NGODonations.jsx"));
-const NGOAnalytics = lazy(() => import("./pages/ngo/NGOAnalytics.jsx"));
 const NGOContact = lazy(() => import("./pages/ngo/NGOContact.jsx"));
-const NGOSettings = lazy(() => import("./pages/ngo/NGOSettings.jsx"));
 // Named exports need a small adapter for React.lazy
 const NGOImpactReportList = lazy(() =>
     import("./pages/ngo/NGOImpactReports.jsx").then((m) => ({ default: m.NGOImpactReportList }))
@@ -51,6 +52,7 @@ const NGOImpactReportEditor = lazy(() =>
 );
 
 // Admin portal
+const AdminLogin = lazy(() => import("./pages/admin/AdminLogin.jsx"));
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout.jsx"));
 const AdminHome = lazy(() => import("./pages/admin/AdminHome.jsx"));
 const VerificationQueue = lazy(() => import("./pages/admin/VerificationQueue.jsx"));
@@ -68,7 +70,7 @@ const AdminEnquiries = adminPage("AdminEnquiries");
 
 function PageLoader() {
     return (
-        <div className="flex min-h-[40vh] items-center justify-center p-10 text-sm text-[#64716B]">
+        <div className="flex min-h-[40vh] items-center justify-center p-10 text-sm text-[#5E6460]">
             Loading…
         </div>
     );
@@ -100,9 +102,13 @@ export default function App() {
                 <Route path="/impact" element={<Impact />} />
                 <Route path="/stories" element={<Stories />} />
                 <Route path="/contact" element={<Contact />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/refund-policy" element={<RefundPolicy />} />
 
                 {/* Authentication */}
                 <Route path="/login" element={<Login />} />
+                <Route path="/admin/login" element={<AdminLogin />} />
                 <Route path="/signup" element={<Signup />} />
 
                 {/* General protected dashboard */}
@@ -132,22 +138,24 @@ export default function App() {
                     <Route path="/ngo" element={<NGOLayout />}>
                         <Route index element={<NGOHome />} />
                         <Route path="home" element={<NGOHome />} />
-                        <Route path="profile" element={<NGOSectionPage />} />
+                        <Route path="profile" element={<NGOOrganization />} />
                         <Route path="verification" element={<NGOVerification />} />
-                        <Route path="documents" element={<NGOSectionPage />} />
-                        <Route path="causes" element={<NGOSectionPage />} />
                         <Route path="donations" element={<NGODonations />} />
-                        <Route path="analytics" element={<NGOAnalytics />} />
                         <Route path="impact-reports" element={<NGOImpactReportList />} />
                         <Route path="impact-reports/:id" element={<NGOImpactReportEditor />} />
                         <Route path="contact" element={<NGOContact />} />
-                        <Route path="settings" element={<NGOSettings />} />
-                        <Route path="initiatives" element={<NGOSectionPage />} />
+
+                        {/* Legacy URLs: keep old bookmarks working */}
+                        <Route path="documents" element={<Navigate to="/ngo/verification#documents" replace />} />
+                        <Route path="causes" element={<Navigate to="/ngo/profile?tab=causes" replace />} />
+                        <Route path="initiatives" element={<Navigate to="/ngo/profile?tab=causes" replace />} />
+                        <Route path="analytics" element={<Navigate to="/ngo/donations?tab=insights" replace />} />
+                        <Route path="settings" element={<Navigate to="/ngo/profile?tab=security" replace />} />
                     </Route>
                 </Route>
 
                 {/* Protected admin portal */}
-                <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
+                <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} loginPath="/admin/login" />}>
                     <Route path="/admin" element={<AdminLayout />}>
                         <Route index element={<AdminHome />} />
                         <Route path="verifications" element={<VerificationQueue />} />

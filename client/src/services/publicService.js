@@ -24,3 +24,4 @@ export const getPublicNGOById = (id) =>
 export const getImpactOverview = () => fetchData("/impact");
 
 export const getImpactStories = () => fetchData("/stories?limit=3");
+export const getCommunityMap = () => fetchData("/community-map");

@@ -1,49 +1,135 @@
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Heart,
   ShieldCheck,
-  Sparkles,
   Users,
   HandHeart,
-  GraduationCap,
-  Stethoscope,
-  Leaf,
-  Utensils,
-  PawPrint,
   LoaderCircle,
-  MapPin,
-  Search,
-  BrainCircuit,
-  Wallet,
-  FileText,
+  Lock,
+  FileCheck2,
 } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
-
+import Footer from "../components/layout/Footer.jsx";
+import CauseCard from "../components/causes/CauseCard.jsx";
+import NGOCard from "../components/ngos/NGOCard.jsx";
+// Lazy: it pulls in the donor SevaKarma components, which the landing page otherwise does not need.
+const HowItWorksVisual = lazy(() => import("../components/home/HowItWorksVisual.jsx"));
+import CommunityMap from "../components/home/CommunityMap.jsx";
+import { donatedLabel } from "../lib/format";
 import {
   getPublicCauses,
   getPublicNGOs,
   getImpactOverview,
 } from "../services/publicService.js";
 
-const causeIcons = {
-  education: GraduationCap,
-  healthcare: Stethoscope,
-  environment: Leaf,
-  "hunger-relief": Utensils,
-  "animal-welfare": PawPrint,
-};
+function HeroImage() {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const fade = "linear-gradient(to right, transparent 0%, #000 30%)";
+  return (
+    <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-full opacity-30 lg:w-[58%] lg:opacity-100" aria-hidden>
+      {failed ? (
+        <div className="h-full w-full bg-gradient-to-br from-sage via-gold-soft to-terracotta-soft" style={{ WebkitMaskImage: fade, maskImage: fade }} />
+      ) : (
+        <img
+          src="/images/hero.jpeg"
+          alt=""
+          loading="eager"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          className={`hero-img h-full w-full object-cover object-[50%_35%] contrast-[1.04] saturate-[1.08] ${loaded ? "is-in" : ""}`}
+          style={{ WebkitMaskImage: fade, maskImage: fade }}
+        />
+      )}
+      {/* soft white fade along the top so the navbar and photo don't fight */}
+      <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-white/80 to-transparent" />
+    </div>
+  );
+}
+
+/** Counts from 0 to `value` once, respecting reduced motion. */
+function useCountUp(value, ms = 1200) {
+  const target = Number(value) || 0;
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!target) return setN(0);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return setN(target);
+    let raf; const t0 = performance.now();
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / ms);
+      setN(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return n;
+}
+
+function HeroStat({ value, label }) {
+  const n = useCountUp(value);
+  return (
+    <div>
+      <p className="font-display text-3xl font-extrabold text-forest">{n.toLocaleString("en-IN")}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-[#7C827F]">{label}</p>
+    </div>
+  );
+}
+
+/** Live trust numbers under the hero. Hidden until real data arrives, so it never shows zeros or errors. */
+function HeroStats({ stats, loading }) {
+  if (loading || !(Number(stats?.verifiedNGOs) > 0)) return null;
+  return (
+    <div className="relative border-t border-border/70 bg-white/80 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-7xl flex-wrap gap-x-12 gap-y-4 px-6 py-5 lg:px-10">
+        <HeroStat value={stats.verifiedNGOs} label="Verified NGOs" />
+        <HeroStat value={stats.activeCauses} label="Active causes" />
+        <HeroStat value={stats.donationCount} label="Donations completed" />
+      </div>
+    </div>
+  );
+}
+
+/** Hero photo with a warm, inviting wash and a graceful fallback if the image file is missing. */
+function HeroPhoto() {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div className="relative h-[460px] w-full overflow-hidden rounded-[2rem] bg-gradient-to-br from-sage via-gold-soft to-terracotta-soft shadow-2xl">
+      {!failed ? (
+        <img
+          src="/images/hero.jpg"
+          alt="Volunteers helping a community"
+          className="h-full w-full object-cover"
+          loading="eager"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center text-forest/70">
+          <Heart size={72} />
+        </div>
+      )}
+      {/* warm marigold-to-terracotta glow, so faces feel welcoming instead of cold */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-gold/25 via-transparent to-terracotta/20" />
+      {/* soft forest fade at the bottom so the overlapping card stays readable */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-forest/70 via-forest/5 to-transparent" />
+    </div>
+  );
+}
 
 function SectionTitle({ eyebrow, title, description }) {
   return (
     <div className="mb-10 max-w-2xl">
-      <p className="mb-3 text-sm font-bold uppercase tracking-widest text-[#B18A45]">
+      <p className="mb-3 text-sm font-bold uppercase tracking-widest text-gold-dark">
         {eyebrow}
       </p>
 
-      <h2 className="text-3xl font-bold text-[#123B32] sm:text-4xl">
+      <h2 className="font-display text-3xl font-bold tracking-tight text-forest sm:text-4xl">
         {title}
       </h2>
 
@@ -56,12 +142,12 @@ function SectionTitle({ eyebrow, title, description }) {
 
 function StatCard({ label, value, icon: Icon }) {
   return (
-    <div className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
-      <div className="mb-4 inline-flex rounded-xl bg-[#E5EEE8] p-3">
-        <Icon className="text-[#123B32]" size={23} />
+    <div className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
+      <div className="mb-4 inline-flex rounded-xl bg-[#E4EFE9] p-3">
+        <Icon className="text-[#094C3B]" size={23} />
       </div>
 
-      <p className="text-3xl font-bold text-[#123B32]">
+      <p className="text-3xl font-bold text-[#094C3B]">
         {value ?? 0}
       </p>
 
@@ -118,90 +204,86 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F5EF]">
+    <div className="min-h-screen bg-[#F7F8F6]">
       <Navbar />
 
       <main>
         {/* HERO */}
-        <section className="overflow-hidden bg-[#123B32] text-white">
-          <div className="mx-auto grid min-h-[610px] max-w-7xl items-center gap-12 px-6 py-20 lg:grid-cols-2 lg:px-10">
-            <div>
-              <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm text-[#E5EEE8]">
-                <Sparkles size={16} />
+        <section className="relative isolate overflow-hidden bg-white">
+          <HeroImage />
+          <div className="relative mx-auto flex min-h-[620px] max-w-7xl items-center px-6 py-20 lg:px-10">
+            <div className="hero-stagger max-w-xl lg:max-w-[52%]">
+              <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-border bg-white/90 px-4 py-2 text-sm text-[#5E6460] shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-terracotta" />
                 Intelligent giving. Meaningful impact.
               </div>
 
-              <h1 className="max-w-2xl text-5xl font-extrabold leading-tight sm:text-6xl">
-                Make every donation
-                <span className="block text-[#D6AD60]">
-                  count.
-                </span>
+              <h1 className="font-display text-5xl font-extrabold leading-[1.05] text-charcoal xl:text-6xl">
+                <span className="lg:whitespace-nowrap">Make every donation</span>
+                <span className="block text-forest">count.</span>
               </h1>
 
-              <p className="mt-6 max-w-xl text-lg leading-8 text-white/70">
-                Discover verified NGOs, support the causes you believe in,
-                and see how your generosity creates real change.
+              <p className="mt-6 max-w-lg text-lg leading-8 text-[#5E6460]">
+                Discover verified NGOs, support the causes you believe in, and{" "}
+                <span className="border-b-2 border-gold font-semibold text-charcoal">see how your generosity creates real change.</span>
               </p>
 
               <div className="mt-9 flex flex-wrap gap-4">
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#D6AD60] px-7 py-3.5 font-semibold text-[#123B32] transition hover:bg-[#e6c47e]"
-                >
+                <Link to="/signup" className="inline-flex items-center gap-2 rounded-full bg-forest px-7 py-3.5 font-semibold text-white shadow-lg shadow-forest/20 transition hover:-translate-y-0.5 hover:bg-[#07372B]">
                   Start giving
                   <ArrowRight size={18} />
                 </Link>
-
-                <Link
-                  to="/ngos"
-                  className="rounded-xl border border-white/40 px-7 py-3.5 font-semibold transition hover:bg-white/10"
-                >
+                <Link to="/ngos" className="rounded-full border border-forest/30 bg-white px-7 py-3.5 font-semibold text-forest transition hover:-translate-y-0.5 hover:bg-sage">
                   Explore NGOs
                 </Link>
               </div>
 
-              <div className="mt-10 flex flex-wrap gap-6 text-sm text-white/70">
-                <span className="flex items-center gap-2">
-                  <ShieldCheck size={18} className="text-[#D6AD60]" />
-                  Verified organizations
-                </span>
-
-                <span className="flex items-center gap-2">
-                  <Heart size={18} className="text-[#D6AD60]" />
-                  Transparent donations
-                </span>
-              </div>
-            </div>
-
-            <div className="relative">
-              <img
-                src="/images/hero.jpg"
-                alt="Volunteers helping a community"
-                className="h-[460px] w-full rounded-[2rem] object-cover shadow-2xl"
-                loading="eager"
-              />
-              <div className="absolute -bottom-6 left-6 right-6 rounded-2xl border border-white/20 bg-[#123B32]/90 p-5 backdrop-blur sm:right-auto sm:max-w-sm">
-                <p className="text-sm text-white/60">The SevaSphere approach</p>
-                <p className="mt-1 text-lg font-bold">Choose a cause. Discover verified NGOs. Follow transparent impact.</p>
+              <div className="mt-10 flex flex-wrap gap-6 text-sm text-[#5E6460]">
+                <span className="flex items-center gap-2"><ShieldCheck size={18} className="text-forest" /> Verified organizations</span>
+                <span className="flex items-center gap-2"><Heart size={18} className="text-terracotta" /> Transparent donations</span>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-6 pt-20 lg:px-10">
-          <div className="grid gap-5 sm:grid-cols-3">
+        {/* TRUST PILLARS */}
+        <section className="border-b border-border bg-white">
+          <div className="mx-auto grid max-w-7xl gap-6 px-6 py-8 md:grid-cols-3 lg:px-10">
             {[
-              ["/images/education.jpg", "Education"],
-              ["/images/food.jpg", "Hunger relief"],
-              ["/images/health.jpg", "Healthcare"],
-            ].map(([src, label]) => (
-              <div key={label} className="group relative overflow-hidden rounded-2xl">
-                <img src={src} alt={`${label} — illustrative photo`} className="h-64 w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 font-semibold text-white">{label}</div>
-              </div>
-            ))}
+              {
+                icon: ShieldCheck,
+                title: "Admin-verified documents",
+                text: "Registration and compliance filings are reviewed before an NGO is approved.",
+              },
+              {
+                icon: Lock,
+                title: "Rule-enforced budget caps",
+                text: "Deterministic code—never AI—enforces your monthly limit and per-NGO caps.",
+              },
+              {
+                icon: FileCheck2,
+                title: "Evidenced impact reports",
+                text: "Track how funds are used through NGO-submitted and admin-reviewed outcomes.",
+              },
+            ].map((pillar) => {
+              const Icon = pillar.icon;
+              return (
+                <div key={pillar.title} className="flex items-start gap-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage text-forest">
+                    <Icon size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-forest">
+                      {pillar.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-[#5E6460]">
+                      {pillar.text}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <p className="mt-3 text-xs text-[#829087]">Photos are illustrative stock images, not beneficiaries of the NGOs listed.</p>
         </section>
 
         {/* IMPACT STATISTICS */}
@@ -209,7 +291,7 @@ export default function Home() {
           <SectionTitle
             eyebrow="Our growing community"
             title="Every contribution matters."
-            description="Explore the impact recorded by the SevaSphere platform."
+            description="See how verified organizations and community support come together on SevaSphere."
           />
 
           {impactQuery.isLoading ? (
@@ -239,17 +321,20 @@ export default function Home() {
 
                 <StatCard
                   label="Recorded donations"
-                  value={formatCurrency(stats.totalDonatedPaise)}
+                  value={donatedLabel(stats)}
                   icon={Users}
                 />
               </div>
 
-              <p className="mt-4 text-xs text-gray-400">
-                Statistics are based on records currently available in the database.
+              <p className="mt-4 text-xs text-[#7C827F]">
+                Live platform totals updated from verified partner NGOs and completed donations.
               </p>
             </>
           )}
         </section>
+
+        {/* COMMUNITY MAP */}
+        <CommunityMap />
 
         {/* CAUSES */}
         <section className="bg-white py-20">
@@ -268,46 +353,16 @@ export default function Home() {
               <p className="text-gray-500">No causes available yet.</p>
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {causes.slice(0, 6).map((cause) => {
-                  const Icon = causeIcons[cause.slug] || Heart;
-
-                  return (
-                    <Link
-                      key={cause.id}
-                      to={`/causes/${cause.slug}`}
-                      className="group rounded-2xl border border-[#E6E9E4] p-6 transition hover:-translate-y-1 hover:border-[#123B32] hover:shadow-lg"
-                    >
-                      <div className="mb-5 inline-flex rounded-xl bg-[#E5EEE8] p-3">
-                        <Icon size={25} className="text-[#123B32]" />
-                      </div>
-
-                      <h3 className="text-xl font-bold text-[#123B32]">
-                        {cause.name}
-                      </h3>
-
-                      <p className="mt-3 min-h-12 text-sm leading-6 text-gray-500">
-                        {cause.description}
-                      </p>
-
-                      <div className="mt-5 flex items-center justify-between text-sm">
-                        <span className="text-gray-500">
-                          {cause.ngoCount || 0} NGOs
-                        </span>
-
-                        <span className="flex items-center gap-1 font-semibold text-[#123B32]">
-                          Explore <ArrowRight size={16} />
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
+                {causes.slice(0, 6).map((cause) => (
+                  <CauseCard key={cause.id} cause={cause} ctaLabel="Explore" />
+                ))}
               </div>
             )}
 
             <div className="mt-9 text-center">
               <Link
                 to="/causes"
-                className="inline-flex items-center gap-2 font-semibold text-[#123B32] hover:text-[#B18A45]"
+                className="inline-flex items-center gap-2 font-semibold text-forest hover:text-gold-dark"
               >
                 Explore all causes <ArrowRight size={17} />
               </Link>
@@ -333,41 +388,8 @@ export default function Home() {
             </p>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {ngos.map((ngo) => (
-                <Link
-                  key={ngo.id}
-                  to={`/ngos/${ngo.id}`}
-                  className="rounded-2xl border border-[#E6E9E4] bg-white p-6 transition hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <div className="mb-5 flex items-center justify-between">
-                    <div className="rounded-xl bg-[#E5EEE8] p-3">
-                      <HandHeart className="text-[#123B32]" size={25} />
-                    </div>
-
-                    <span className="flex items-center gap-1 rounded-full bg-[#E5EEE8] px-3 py-1 text-xs font-semibold text-[#123B32]">
-                      <ShieldCheck size={13} />
-                      Verified
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-bold text-[#123B32]">
-                    {ngo.organizationName}
-                  </h3>
-
-                  <p className="mt-3 flex items-center gap-2 text-sm text-gray-500">
-                    <MapPin size={15} />
-                    {[ngo.city, ngo.state].filter(Boolean).join(", ") ||
-                      "Location not specified"}
-                  </p>
-
-                  <p className="mt-4 line-clamp-3 text-sm leading-6 text-gray-500">
-                    {ngo.description || "Working towards meaningful community impact."}
-                  </p>
-
-                  <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#123B32]">
-                    View organization <ArrowRight size={16} />
-                  </div>
-                </Link>
+              {ngos.slice(0, 4).map((ngo) => (
+                <NGOCard key={ngo.id} ngo={ngo} compact />
               ))}
             </div>
           )}
@@ -375,7 +397,7 @@ export default function Home() {
           <div className="mt-9 text-center">
             <Link
               to="/ngos"
-              className="inline-flex items-center gap-2 font-semibold text-[#123B32] hover:text-[#B18A45]"
+              className="inline-flex items-center gap-2 font-semibold text-forest hover:text-gold-dark"
             >
               Discover all NGOs <ArrowRight size={17} />
             </Link>
@@ -383,96 +405,15 @@ export default function Home() {
         </section>
 
         {/* HOW IT WORKS */}
-        <section className="bg-[#E5EEE8] py-20">
-          <div className="mx-auto max-w-7xl px-6 lg:px-10">
-            <SectionTitle
-              eyebrow="Simple. Transparent. Meaningful."
-              title="How SevaSphere works."
-              description="Tell the SevaSphere Agent what you care about once. It finds the right verified NGOs, splits your donation by clear rules, and only acts inside limits you authorize."
-            />
-
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  number: "01",
-                  icon: Search,
-                  title: "Set your purpose",
-                  description:
-                    "Choose the causes you care about, or describe your intent in plain words. Set your limits: monthly budget, per-NGO cap and number of NGOs.",
-                },
-                {
-                  number: "02",
-                  icon: BrainCircuit,
-                  title: "The Agent finds matches",
-                  description:
-                    "The AI agent reads your request and looks across verified, active NGOs. Each NGO is scored on cause fit, your preferences, impact reporting and capacity.",
-                },
-                {
-                  number: "03",
-                  icon: ShieldCheck,
-                  title: "Rules split the funds",
-                  description:
-                    "A deterministic allocation engine, not the AI, decides who is eligible and how much each NGO receives. You preview the split before anything moves.",
-                },
-                {
-                  number: "04",
-                  icon: Wallet,
-                  title: "Authorize and donate",
-                  description:
-                    "Nothing happens without your authorization. The agent validates your limits and wallet, then donates once or on a schedule. Revoke any time.",
-                },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.number} className="rounded-2xl bg-white p-8">
-                    <div className="flex items-center justify-between">
-                      <p className="text-4xl font-extrabold text-[#D6AD60]">
-                        {item.number}
-                      </p>
-                      <Icon className="text-[#123B32]" size={26} />
-                    </div>
-
-                    <h3 className="mt-5 text-xl font-bold text-[#123B32]">
-                      {item.title}
-                    </h3>
-
-                    <p className="mt-3 leading-7 text-gray-600">
-                      {item.description}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-white p-8 md:flex-row md:items-center">
-              <div className="inline-flex shrink-0 rounded-xl bg-[#E5EEE8] p-3">
-                <FileText className="text-[#123B32]" size={26} />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-xl font-bold text-[#123B32]">
-                  05 · Understand the outcome
-                </h3>
-                <p className="mt-2 leading-7 text-gray-600">
-                  The agent explains what it did in plain language, based only
-                  on the committed facts. Every step is recorded, and you can
-                  follow your donations and the impact reports NGOs publish.
-                </p>
-              </div>
-              <Link
-                to="/how-it-works"
-                className="inline-flex shrink-0 items-center gap-2 font-semibold text-[#123B32] hover:text-[#B18A45]"
-              >
-                See the full workflow <ArrowRight size={16} />
-              </Link>
-            </div>
-          </div>
-        </section>
+        <Suspense fallback={<div className="bg-ivory" style={{ height: "60vh" }} aria-hidden="true" />}>
+          <HowItWorksVisual />
+        </Suspense>
 
         {/* CTA */}
-        <section className="bg-[#123B32] px-6 py-20 text-center text-white">
-          <Heart className="mx-auto mb-5 text-[#D6AD60]" size={35} />
+        <section className="bg-forest px-6 py-20 text-center text-white">
+          <Heart className="mx-auto mb-5 text-terracotta" size={35} />
 
-          <h2 className="text-3xl font-bold sm:text-4xl">
+          <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
             Your generosity can create change.
           </h2>
 
@@ -483,16 +424,14 @@ export default function Home() {
 
           <Link
             to="/signup"
-            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#D6AD60] px-8 py-4 font-semibold text-[#123B32] hover:bg-[#e6c47e]"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-gold px-8 py-4 font-semibold text-forest transition hover:bg-gold-light"
           >
             Join SevaSphere <ArrowRight size={18} />
           </Link>
         </section>
       </main>
 
-      <footer className="border-t border-[#E6E9E4] bg-white px-6 py-8 text-center text-sm text-gray-500">
-        © {new Date().getFullYear()} SevaSphere. Giving with purpose.
-      </footer>
+      <Footer />
     </div>
   );
 }

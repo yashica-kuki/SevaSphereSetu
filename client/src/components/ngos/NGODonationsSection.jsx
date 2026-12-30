@@ -133,17 +133,17 @@ const defaultColDef = {
 
 function SummaryCard({ title, value, icon: Icon, description }) {
   return (
-    <div className="rounded-2xl border border-[#E6E9E4] bg-white p-5">
+    <div className="rounded-2xl border border-[#E4E6E3] bg-white p-5">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-[#68736D]">{title}</p>
-        <div className="rounded-xl bg-[#E5EEE8] p-2 text-[#123B32]">
+        <p className="text-sm font-medium text-[#5E6460]">{title}</p>
+        <div className="rounded-xl bg-[#E4EFE9] p-2 text-[#094C3B]">
           <Icon size={20} />
         </div>
       </div>
-      <p className="mt-4 text-2xl font-bold text-[#123B32]">
+      <p className="mt-4 text-2xl font-bold text-[#094C3B]">
         {value}
       </p>
-      <p className="mt-1 text-xs text-[#89938D]">{description}</p>
+      <p className="mt-1 text-xs text-[#7C827F]">{description}</p>
     </div>
   );
 }
@@ -200,7 +200,7 @@ export default function NGODonationsSection() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-[#E6E9E4] bg-white p-8 text-sm text-[#68736D]">
+      <div className="rounded-2xl border border-[#E4E6E3] bg-white p-8 text-sm text-[#5E6460]">
         Loading donation records...
       </div>
     );
@@ -212,7 +212,7 @@ export default function NGODonationsSection() {
         <p className="text-sm text-red-600">{error}</p>
         <button
           onClick={loadData}
-          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#123B32] px-4 py-2 text-sm font-medium text-white"
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#094C3B] px-4 py-2 text-sm font-medium text-white"
         >
           <RefreshCw size={15} />
           Try again
@@ -225,17 +225,17 @@ export default function NGODonationsSection() {
     <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#123B32]">
+          <h2 className="text-lg font-bold text-[#094C3B]">
             Donation Overview
           </h2>
-          <p className="mt-1 text-sm text-[#68736D]">
+          <p className="mt-1 text-sm text-[#5E6460]">
             Track donations allocated to your organization.
           </p>
         </div>
 
         <button
           onClick={loadData}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#DCE3DD] bg-white px-4 py-2 text-sm font-medium text-[#123B32] hover:bg-[#F5F8F5]"
+          className="inline-flex items-center gap-2 rounded-full border border-[#DCE3DD] bg-white px-4 py-2 text-sm font-medium text-[#094C3B] hover:bg-[#F4F6F4]"
         >
           <RefreshCw size={15} />
           Refresh
@@ -269,18 +269,18 @@ export default function NGODonationsSection() {
         />
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-[#E6E9E4] bg-white">
-        <div className="border-b border-[#E6E9E4] p-5">
-          <h2 className="font-bold text-[#123B32]">
+      <section className="overflow-hidden rounded-2xl border border-[#E4E6E3] bg-white">
+        <div className="border-b border-[#E4E6E3] p-5">
+          <h2 className="font-bold text-[#094C3B]">
             Donation Allocations
           </h2>
-          <p className="mt-1 text-xs text-[#68736D]">
+          <p className="mt-1 text-xs text-[#5E6460]">
             {donations.length} allocation records
           </p>
         </div>
 
         {donations.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#89938D]">
+          <div className="p-10 text-center text-sm text-[#7C827F]">
             No donations have been allocated to your organization yet.
           </div>
         ) : (
@@ -301,33 +301,33 @@ export default function NGODonationsSection() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[#E6E9E4] bg-white">
-        <div className="border-b border-[#E6E9E4] p-5">
-          <h2 className="font-bold text-[#123B32]">
+      <section className="overflow-hidden rounded-2xl border border-[#E4E6E3] bg-white">
+        <div className="border-b border-[#E4E6E3] p-5">
+          <h2 className="font-bold text-[#094C3B]">
             Payout Tracking
           </h2>
-          <p className="mt-1 text-xs text-[#68736D]">
+          <p className="mt-1 text-xs text-[#5E6460]">
             Monitor payout requests and completed transfers.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 border-b border-[#E6E9E4] p-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 border-b border-[#E4E6E3] p-5 sm:grid-cols-2">
           <div>
-            <p className="text-xs text-[#68736D]">Completed Payouts</p>
-            <p className="mt-1 text-xl font-bold text-[#123B32]">
+            <p className="text-xs text-[#5E6460]">Completed Payouts</p>
+            <p className="mt-1 text-xl font-bold text-[#094C3B]">
               {formatAmount(payoutStats.completedAmount)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#68736D]">Pending Payouts</p>
-            <p className="mt-1 text-xl font-bold text-[#123B32]">
+            <p className="text-xs text-[#5E6460]">Pending Payouts</p>
+            <p className="mt-1 text-xl font-bold text-[#094C3B]">
               {formatAmount(payoutStats.pendingAmount)}
             </p>
           </div>
         </div>
 
         {payouts.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#89938D]">
+          <div className="p-10 text-center text-sm text-[#7C827F]">
             No payout records are available yet.
           </div>
         ) : (

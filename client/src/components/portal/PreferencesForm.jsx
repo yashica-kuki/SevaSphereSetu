@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { get, send } from "../../lib/q";
+import { currencySymbol } from "../../lib/format";
 import { Section, Notice, Btn, Field, inputClass, PageLoader } from "./ui";
 
 /** Giving preferences: causes, preferred NGOs and limits. Used on the Profile page and the SevaKarma Agent page. */
@@ -13,6 +14,9 @@ export default function PreferencesForm({ onReviewAuthorization }) {
   const prefs = useQuery({ queryKey: ["donor-prefs"], queryFn: () => get("/donor/preferences") });
   const causes = useQuery({ queryKey: ["donor-causes"], queryFn: () => get("/donor/causes") });
   const ngos = useQuery({ queryKey: ["donor-ngos-all"], queryFn: () => get("/donor/ngos", { limit: 30 }) });
+  const wallet = useQuery({ queryKey: ["donor-wallet"], queryFn: () => get("/donor/wallet") });
+  const cur = prefs.data?.currency || wallet.data?.currency || "INR";
+  const sym = currencySymbol(cur);
   const [f, setF] = useState(null);
 
   useEffect(() => {
@@ -53,15 +57,15 @@ export default function PreferencesForm({ onReviewAuthorization }) {
       </Section>
       <Section title="Limits">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Monthly budget (₹)" htmlFor="mb"><input id="mb" inputMode="decimal" className={inputClass} value={f.monthlyBudget} onChange={num("monthlyBudget")} placeholder="e.g. 5000" required /></Field>
-          <Field label="Max per NGO (₹)" htmlFor="mp" hint="Blank = no separate limit"><input id="mp" inputMode="decimal" className={inputClass} value={f.maxDonationPerNgo} onChange={num("maxDonationPerNgo")} /></Field>
+          <Field label={`Monthly budget (${sym} ${cur})`} htmlFor="mb"><input id="mb" inputMode="decimal" className={inputClass} value={f.monthlyBudget} onChange={num("monthlyBudget")} placeholder="e.g. 5000" required /></Field>
+          <Field label={`Max per NGO (${sym} ${cur})`} htmlFor="mp" hint="Blank = no separate limit"><input id="mp" inputMode="decimal" className={inputClass} value={f.maxDonationPerNgo} onChange={num("maxDonationPerNgo")} /></Field>
           <Field label="Max NGOs per allocation" htmlFor="mn"><input id="mn" type="number" min="1" max="10" className={inputClass} value={f.maxNgosPerAllocation} onChange={num("maxNgosPerAllocation")} /></Field>
-          <Field label="Minimum per NGO (₹)" htmlFor="mm"><input id="mm" inputMode="decimal" className={inputClass} value={f.minDonation} onChange={num("minDonation")} /></Field>
+          <Field label={`Minimum per NGO (${sym} ${cur})`} htmlFor="mm"><input id="mm" inputMode="decimal" className={inputClass} value={f.minDonation} onChange={num("minDonation")} /></Field>
         </div>
         <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.anonymous} onChange={(e) => setF((s) => ({ ...s, anonymous: e.target.checked }))} /> Donate anonymously (NGOs see “Anonymous”)</label>
       </Section>
       <div className="flex items-center gap-3"><Btn type="submit" loading={save.isPending}>Save preferences</Btn>
-        <span className="text-sm text-[#64716B]">
+        <span className="text-sm text-[#5E6460]">
           Saving updates your preferences only. The agent keeps using what you already authorized until you{" "}
           {onReviewAuthorization
             ? <button type="button" onClick={onReviewAuthorization} className="font-semibold text-forest underline">review and re-confirm your authorization</button>

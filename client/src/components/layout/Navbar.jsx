@@ -1,5 +1,4 @@
-
-import { Heart, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import Button from "../ui/Buttons";
@@ -13,34 +12,31 @@ export default function Navbar() {
   }, [location.pathname]);
 
   const links = [
-    { label: "Home", href: "/" },
-    { label: "About", href: "/about" },
-    { label: "How It Works", href: "/how-it-works" },
     { label: "Causes", href: "/causes" },
-    { label: "NGOs", href: "/ngos" },
+    { label: "Verified NGOs", href: "/ngos" },
+    { label: "How It Works", href: "/how-it-works" },
     { label: "Impact", href: "/impact" },
     { label: "Stories", href: "/stories" },
-    { label: "Contact", href: "/contact" },
   ];
 
   const linkClass = (href) =>
-    `text-sm font-medium transition ${
-      location.pathname === href
-        ? "text-forest font-bold"
-        : "text-charcoal hover:text-forest"
+    `text-sm font-medium transition ${location.pathname === href
+      ? "text-forest font-bold"
+      : "text-charcoal hover:text-forest"
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-border bg-white">
       <div className="page-container flex h-20 items-center justify-between">
-        <Link to="/" className="flex items-center gap-2">
-          <div className="rounded-xl bg-forest p-2 text-white">
-            <Heart size={21} />
-          </div>
-
-          <span className="text-xl font-extrabold tracking-tight text-forest">
-            SevaSphere
-          </span>
+        <Link
+          to="/"
+          className="flex h-12 w-48 items-center overflow-hidden sm:h-14 sm:w-56"
+        >
+          <img
+            src="/images/Sevasphere-logo.png"
+            alt="SevaSphere"
+            className="w-full max-w-none scale-110 object-cover object-center mix-blend-multiply"
+          />
         </Link>
 
         <nav className="hidden items-center gap-5 lg:flex">
@@ -68,7 +64,7 @@ export default function Navbar() {
         <button
           type="button"
           onClick={() => setMenuOpen((previous) => !previous)}
-          className="rounded-lg p-2 text-forest lg:hidden"
+          className="rounded-full p-2 text-forest lg:hidden"
           aria-label={menuOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={menuOpen}
         >

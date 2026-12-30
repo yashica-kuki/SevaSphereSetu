@@ -12,6 +12,7 @@ import {
 
 import Navbar from "../components/layout/Navbar.jsx";
 
+import Footer from "../components/layout/Footer.jsx";
 const values = [
   {
     icon: ShieldCheck,
@@ -62,7 +63,7 @@ export default function About() {
 
           <Link
             to="/how-it-works"
-            className="mt-9 inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 font-semibold text-forest hover:bg-[#e7c47e]"
+            className="mt-9 inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 font-semibold text-forest hover:bg-gold-light"
           >
             Discover how it works
             <ArrowRight size={18} />
@@ -129,7 +130,7 @@ export default function About() {
               return (
                 <article
                   key={item.title}
-                  className="rounded-2xl border border-[#E6E9E4] bg-white p-7"
+                  className="rounded-2xl border border-[#E4E6E3] bg-white p-7"
                 >
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sage text-forest">
                     <Icon size={25} />
@@ -163,20 +164,21 @@ export default function About() {
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             <Link
               to="/causes"
-              className="rounded-xl bg-gold px-6 py-3 font-semibold text-forest hover:bg-[#e7c47e]"
+              className="rounded-full bg-gold px-6 py-3 font-semibold text-forest hover:bg-gold-light"
             >
               Explore causes
             </Link>
 
             <Link
               to="/ngos"
-              className="rounded-xl border border-white/30 px-6 py-3 font-semibold hover:bg-white/10"
+              className="rounded-full border border-white/30 px-6 py-3 font-semibold hover:bg-white/10"
             >
               Discover NGOs
             </Link>
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

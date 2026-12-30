@@ -105,17 +105,17 @@ export function NGOImpactReportEditor() {
               <input aria-label="Beneficiary group" placeholder="Group (e.g. Primary school children)" disabled={locked} className={inputClass} value={b.group} onChange={(e) => setRow("beneficiaries", i, "group", e.target.value)} />
               <input aria-label="Count" type="number" min="0" placeholder="Count" disabled={locked} className={inputClass} value={b.count} onChange={(e) => setRow("beneficiaries", i, "count", e.target.value)} />
               <input aria-label="Note" placeholder="Note (optional)" disabled={locked} className={inputClass} value={b.note} onChange={(e) => setRow("beneficiaries", i, "note", e.target.value)} />
-              {!locked && <button type="button" aria-label="Remove row" onClick={() => delRow("beneficiaries", i)} className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>}
+              {!locked && <button type="button" aria-label="Remove row" onClick={() => delRow("beneficiaries", i)} className="rounded-full p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>}
             </div>))}
           {!locked && <Btn variant="outline" onClick={() => addRow("beneficiaries", { group: "", count: "", note: "" })}><Plus size={16} /> Add group</Btn>}
         </Section>
-        <Section title="Fund utilization" description="How donated funds were used (in ₹).">
+        <Section title="Fund utilization" description="How donated funds were used (in your payout currency).">
           {f.fundUtilization.map((x, i) => (
             <div key={i} className="mb-3 grid gap-3 sm:grid-cols-[2fr_1fr_2fr_auto]">
               <input aria-label="Category" placeholder="Category (e.g. Books and uniforms)" disabled={locked} className={inputClass} value={x.category} onChange={(e) => setRow("fundUtilization", i, "category", e.target.value)} />
-              <input aria-label="Amount in rupees" inputMode="decimal" placeholder="₹ amount" disabled={locked} className={inputClass} value={x.amount} onChange={(e) => setRow("fundUtilization", i, "amount", e.target.value)} />
+              <input aria-label="Amount used" inputMode="decimal" placeholder="Amount" disabled={locked} className={inputClass} value={x.amount} onChange={(e) => setRow("fundUtilization", i, "amount", e.target.value)} />
               <input aria-label="Note" placeholder="Note (optional)" disabled={locked} className={inputClass} value={x.note} onChange={(e) => setRow("fundUtilization", i, "note", e.target.value)} />
-              {!locked && <button type="button" aria-label="Remove row" onClick={() => delRow("fundUtilization", i)} className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>}
+              {!locked && <button type="button" aria-label="Remove row" onClick={() => delRow("fundUtilization", i)} className="rounded-full p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>}
             </div>))}
           {!locked && <Btn variant="outline" onClick={() => addRow("fundUtilization", { category: "", amount: "", note: "" })}><Plus size={16} /> Add item</Btn>}
         </Section>
@@ -126,12 +126,12 @@ export function NGOImpactReportEditor() {
       </form>
 
       {!isNew && (
-        <Section title="Evidence" className="mt-6" description="Upload photos, receipts or documents (PDF, JPG, PNG, MP4 — max 10 MB), or link to public material. At least one item is required to submit. Uploaded files are stored privately and visible only to you and reviewers.">
+        <Section title="Evidence" className="mt-6" description="Upload photos, receipts or documents (PDF, JPG, PNG, MP4 — max 10 MB), or link to public material. At least one item is required to submit. Uploaded files are stored securely in Cloudinary.">
           <ul className="mb-4 divide-y divide-border rounded-xl border border-border">
-            {r.evidence.length === 0 && <li className="p-4 text-sm text-[#64716B]">No evidence yet.</li>}
+            {r.evidence.length === 0 && <li className="p-4 text-sm text-[#5E6460]">No evidence yet.</li>}
             {r.evidence.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 p-3 text-sm"><span className="flex min-w-0 items-center gap-2"><FileText size={16} className="shrink-0 text-[#829087]" /><span className="truncate">{e.title}{e.fileName ? ` (${e.fileName})` : ""}</span></span>
-                <span className="flex gap-2">{e.isFile ? <button type="button" onClick={() => downloadEvidence(e)} className="font-semibold text-forest underline">Open</button> : <a href={e.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-forest underline">Open link</a>}
+              <li key={e.id} className="flex items-center justify-between gap-3 p-3 text-sm"><span className="flex min-w-0 items-center gap-2"><FileText size={16} className="shrink-0 text-[#7C827F]" /><span className="truncate">{e.title}{e.fileName ? ` (${e.fileName})` : ""}</span></span>
+                <span className="flex gap-2">{e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-forest underline">{e.isFile ? "Open" : "Open link"}</a> : <button type="button" onClick={() => downloadEvidence(e)} className="font-semibold text-forest underline">Open</button>}
                   {!locked && <button type="button" aria-label="Remove evidence" onClick={() => rmEv.mutate(e.id)} className="text-red-600"><Trash2 size={16} /></button>}</span></li>))}
           </ul>
           {!locked && (

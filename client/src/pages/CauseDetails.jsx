@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
+import Footer from "../components/layout/Footer.jsx";
+import NGOCard from "../components/ngos/NGOCard.jsx";
 import { getPublicCauseBySlug } from "../services/publicService.js";
 
 export default function CauseDetails() {
@@ -125,47 +127,7 @@ export default function CauseDetails() {
               ) : (
                 <div className="mt-8 grid gap-6 md:grid-cols-2">
                   {ngos.map((ngo) => (
-                    <article
-                      key={ngo.id}
-                      className="rounded-2xl border border-[#E6E9E4] bg-white p-7 transition hover:shadow-lg"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sage text-forest">
-                          <HandHeart size={25} />
-                        </div>
-
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sage px-3 py-1 text-xs font-semibold text-forest">
-                          <ShieldCheck size={14} />
-                          Verified
-                        </span>
-                      </div>
-
-                      <h3 className="mt-5 text-xl font-bold text-charcoal">
-                        {ngo.organizationName}
-                      </h3>
-
-                      <p className="mt-3 min-h-12 text-sm leading-6 text-charcoal/65">
-                        {ngo.description ||
-                          "An organization working to create meaningful social impact."}
-                      </p>
-
-                      {(ngo.city || ngo.state || ngo.country) && (
-                        <div className="mt-4 flex items-center gap-2 text-sm text-charcoal/60">
-                          <MapPin size={16} />
-                          {[ngo.city, ngo.state, ngo.country]
-                            .filter(Boolean)
-                            .join(", ")}
-                        </div>
-                      )}
-
-                      <Link
-                        to={`/ngos/${ngo.id}`}
-                        className="mt-6 inline-flex items-center gap-2 font-semibold text-forest hover:underline"
-                      >
-                        View organization
-                        <ArrowRight size={17} />
-                      </Link>
-                    </article>
+                    <NGOCard key={ngo.id} ngo={ngo} />
                   ))}
                 </div>
               )}
@@ -187,6 +149,7 @@ export default function CauseDetails() {
           </div>
         )}
       </main>
+      <Footer />
     </div>
   );
 }

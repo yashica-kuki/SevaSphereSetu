@@ -28,7 +28,7 @@ export default function EnquiryForm({ intro }) {
         </Section>
         <Section title="Your enquiries">
           <QueryState query={mine}>{(rows) => rows.length === 0 ? <Empty title="No enquiries yet" /> : (
-            <ul className="divide-y divide-border">{rows.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium text-charcoal">{r.subject}</p><p className="text-xs text-[#98A19B]">{dateTime(r.createdAt)}</p></div><StatusBadge value={r.status} /></li>)}</ul>)}</QueryState>
+            <ul className="divide-y divide-border">{rows.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium text-charcoal">{r.subject}</p><p className="text-xs text-[#979C99]">{dateTime(r.createdAt)}</p></div><StatusBadge value={r.status} /></li>)}</ul>)}</QueryState>
         </Section>
       </div>
     </>

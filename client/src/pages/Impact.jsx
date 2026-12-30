@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
+import Footer from "../components/layout/Footer.jsx";
 import { getImpactOverview } from "../services/publicService.js";
+import { donatedLabel } from "../lib/format";
 
 function formatNumber(value) {
   if (value == null) return "—";
@@ -44,7 +46,9 @@ export default function Impact() {
     {
       label: "Total donations",
       value:
-        stats.totalDonations != null
+        stats.totalDonatedByCurrency
+          ? donatedLabel(stats)
+          : stats.totalDonations != null
           ? formatRupees(stats.totalDonations)
           : stats.totalDonationsPaise != null
             ? formatRupees(Number(stats.totalDonationsPaise) / 100)
@@ -95,7 +99,7 @@ export default function Impact() {
 
           <Link
             to="/stories"
-            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 font-semibold text-forest hover:bg-[#e7c47e]"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 font-semibold text-forest hover:bg-gold-light"
           >
             Explore impact stories
             <ArrowRight size={18} />
@@ -141,7 +145,7 @@ export default function Impact() {
               return (
                 <article
                   key={card.label}
-                  className="rounded-2xl border border-[#E6E9E4] bg-white p-6"
+                  className="rounded-2xl border border-[#E4E6E3] bg-white p-6"
                 >
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sage text-forest">
                     <Icon size={24} />
@@ -211,20 +215,21 @@ export default function Impact() {
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             <Link
               to="/causes"
-              className="rounded-xl bg-gold px-6 py-3 font-semibold text-forest hover:bg-[#e7c47e]"
+              className="rounded-full bg-gold px-6 py-3 font-semibold text-forest hover:bg-gold-light"
             >
               Explore causes
             </Link>
 
             <Link
               to="/ngos"
-              className="rounded-xl border border-white/30 px-6 py-3 font-semibold text-white hover:bg-white/10"
+              className="rounded-full border border-white/30 px-6 py-3 font-semibold text-white hover:bg-white/10"
             >
               Find NGOs
             </Link>
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

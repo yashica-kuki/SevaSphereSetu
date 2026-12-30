@@ -1,4 +1,5 @@
 
+import { moneyFromMinor } from "../lib/format";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 
 import Navbar from "../components/layout/Navbar.jsx";
+import Footer from "../components/layout/Footer.jsx";
 import { getPublicNGOById } from "../services/publicService.js";
 
 export default function NGODetails() {
@@ -87,7 +89,7 @@ export default function NGODetails() {
                     </span>
                   </div>
 
-                  {ngo.logoUrl && <img src={ngo.logoUrl} alt="" className="mb-5 h-44 w-full max-w-md rounded-2xl object-cover" />}
+                  {ngo.logoUrl && <img src={ngo.logoUrl} alt="" className="mb-5 h-44 w-full max-w-md rounded-2xl object-cover grayscale transition duration-500 hover:grayscale-0" />}
 
                   <h1 className="mt-5 text-3xl font-bold md:text-5xl">
                     {ngo.organizationName}
@@ -109,7 +111,7 @@ export default function NGODetails() {
                 <div className="flex flex-col gap-3 md:min-w-44">
                   <Link
                     to="/login"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gold px-6 py-3 font-semibold text-forest transition hover:bg-[#e7c47e]"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-3 font-semibold text-forest transition hover:bg-gold-light"
                   >
                     <Heart size={18} />
                     Donate Now
@@ -124,7 +126,7 @@ export default function NGODetails() {
 
             <div className="mt-10 grid gap-8 lg:grid-cols-3">
               <section className="space-y-8 lg:col-span-2">
-                <div className="rounded-2xl border border-[#E6E9E4] bg-white p-7">
+                <div className="rounded-2xl border border-[#E4E6E3] bg-white p-7">
                   <h2 className="text-2xl font-bold text-charcoal">
                     About the organization
                   </h2>
@@ -146,7 +148,7 @@ export default function NGODetails() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-[#E6E9E4] bg-white p-7">
+                <div className="rounded-2xl border border-[#E4E6E3] bg-white p-7">
                   <h2 className="text-2xl font-bold text-charcoal">
                     Causes we support
                   </h2>
@@ -162,7 +164,7 @@ export default function NGODetails() {
                           <Link
                             key={item.id || cause.id || cause.name}
                             to={`/causes/${cause.slug}`}
-                            className="rounded-full bg-sage px-4 py-2 text-sm font-semibold text-forest transition hover:bg-[#d5e5d9]"
+                            className="rounded-full bg-sage px-4 py-2 text-sm font-semibold text-forest transition hover:bg-[#D9E5DF]"
                           >
                             {cause.name}
                           </Link>
@@ -176,7 +178,7 @@ export default function NGODetails() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#E6E9E4] bg-white p-7">
+                <div className="rounded-2xl border border-[#E4E6E3] bg-white p-7">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold uppercase tracking-wider text-forest">
@@ -234,9 +236,7 @@ export default function NGODetails() {
 
                             {report.amountUsedPaise != null && (
                               <span className="font-semibold text-forest">
-                                ₹{(
-                                  Number(report.amountUsedPaise) / 100
-                                ).toLocaleString("en-IN")} used
+                                {moneyFromMinor(report.amountUsedPaise, ngo.payoutCurrency || "INR")} used
                               </span>
                             )}
                           </div>
@@ -254,7 +254,7 @@ export default function NGODetails() {
                                     href={item.url}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-2 rounded-lg bg-sage px-3 py-2 text-sm font-medium text-forest hover:bg-[#d5e5d9]"
+                                    className="inline-flex items-center gap-2 rounded-full bg-sage px-3 py-2 text-sm font-medium text-forest hover:bg-[#D9E5DF]"
                                   >
                                     {item.title || item.type || "View evidence"}
                                     <ExternalLink size={14} />
@@ -271,7 +271,7 @@ export default function NGODetails() {
               </section>
 
               <aside className="space-y-6">
-                <div className="rounded-2xl border border-[#E6E9E4] bg-white p-7">
+                <div className="rounded-2xl border border-[#E4E6E3] bg-white p-7">
                   <h2 className="text-xl font-bold text-charcoal">
                     Organization details
                   </h2>
@@ -382,6 +382,7 @@ export default function NGODetails() {
           </div>
         )}
       </main>
+      <Footer />
     </div>
   );
 }

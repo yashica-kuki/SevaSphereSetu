@@ -4,8 +4,8 @@
 
 :root {
   font-family: "Inter", sans-serif;
-  color: #26332f;
-  background: #f7f5ef;
+  color: #1D1E1D;
+  background: #F7F8F6;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -35,6 +35,12 @@ button {
   cursor: pointer;
 }
 
+@layer base {
+  h1 {
+    @apply font-display tracking-tight;
+  }
+}
+
 @layer components {
   .page-container {
     @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
@@ -45,10 +51,71 @@ button {
   }
 
   .section-heading {
-    @apply text-2xl font-bold tracking-tight text-forest sm:text-3xl;
+    @apply font-display text-2xl font-bold tracking-tight text-forest sm:text-3xl;
   }
 
   .muted-text {
     @apply text-sm text-gray-500;
   }
 }
+
+/* sevasphere-theme */
+/* Checkboxes and radios use the brand green instead of the browser's default blue. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #094C3B;
+}
+
+/* Bryntum Scheduler: align its accent and "green" events with the brand palette. */
+.b-scheduler,
+.b-grid {
+  --b-primary: #094C3B;
+  --b-color-green: #094C3B;
+}
+
+/* ---- Home hero: giving-hands backdrop + staged reveal ---- */
+.hero-img { opacity: 0; transform: scale(1.06); transition: opacity 1.4s ease-out, transform 4s cubic-bezier(.2,.7,.2,1); }
+.hero-img.is-in { opacity: 1; transform: none; }
+.hands-shape { transform-origin: 300px 400px; animation: hands-rise 1s cubic-bezier(.2,.7,.2,1) both; }
+.hands-photo { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(1.15); transition: opacity 1.4s ease-out .2s, transform 5s cubic-bezier(.2,.7,.2,1) .2s; }
+.hands-photo.is-in { opacity: 1; transform: scale(1); }
+@keyframes hands-rise { from { opacity: 0; transform: translateY(40px) scale(.96); } to { opacity: 1; transform: none; } }
+.hero-stagger > * { opacity: 0; transform: translateY(16px); animation: hero-rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
+.hero-stagger > *:nth-child(1) { animation-delay: .15s; }
+.hero-stagger > *:nth-child(2) { animation-delay: .3s; }
+.hero-stagger > *:nth-child(3) { animation-delay: .45s; }
+.hero-stagger > *:nth-child(4) { animation-delay: .6s; }
+.hero-stagger > *:nth-child(5) { animation-delay: .75s; }
+.hero-heart { transform-origin: 300px 220px; animation: hero-float 4s ease-in-out infinite; }
+.hero-hands { animation: hero-lift 1.6s ease-out both; }
+.hero-pulse { transform-origin: 300px 230px; animation: hero-glow 4s ease-in-out infinite; }
+.hero-spark { opacity: 0; animation: hero-spark 3.6s ease-in-out infinite; }
+@keyframes hero-rise { to { opacity: 1; transform: none; } }
+@keyframes hero-float { 0%,100% { transform: translateY(8px) scale(.96); } 50% { transform: translateY(-10px) scale(1.04); } }
+@keyframes hero-lift { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: .9; } }
+@keyframes hero-glow { 0%,100% { opacity: .6; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.05); } }
+@keyframes hero-spark { 0% { opacity: 0; transform: translateY(12px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-30px); } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-img, .hands-shape, .hands-photo, .hero-stagger > *, .hero-heart, .hero-hands, .hero-pulse, .hero-spark { animation: none !important; transition: none !important; opacity: 1; transform: none; }
+  .hands-photo, .hero-img { opacity: 1; }
+  .hero-spark { opacity: .6; }
+}
+
+/* How SevaSphere works: ring pulse on the "approve" screen */
+@keyframes hiw-ring { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
+.hiw-ring { animation: hiw-ring 1.6s ease-out infinite; }
+@keyframes hiw-float { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-7px) rotate(.6deg); } }
+.hiw-float { animation: hiw-float 5.5s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes hiw-tap { 0% { transform: translate(0,0); } 35% { transform: translate(7px,-16px) rotate(-3deg); } 100% { transform: translate(0,0); } }
+.hiw-tap { animation: hiw-tap .7s cubic-bezier(.3,.7,.2,1); transform-origin: 30% 90%; }
+@keyframes hiw-pulse { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+.hiw-pulse { animation: hiw-pulse .8s ease-out; }
+@media (prefers-reduced-motion: reduce) { .hiw-ring, .hiw-float, .hiw-tap, .hiw-pulse { animation: none; } }
+
+/* Community map */
+@keyframes cm-pulse { 0% { transform: scale(1); opacity: .35; } 100% { transform: scale(2.6); opacity: 0; } }
+.cm-pulse { animation: cm-pulse 2.6s ease-out infinite; }
+@keyframes cm-flow { to { stroke-dashoffset: -44; } }
+.cm-flow { animation: cm-flow 2.4s linear infinite; }
+@keyframes cm-panel { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cm-pulse, .cm-flow { animation: none; } }

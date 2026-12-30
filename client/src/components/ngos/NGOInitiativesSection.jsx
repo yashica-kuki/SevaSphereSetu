@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { money, currencySymbol } from "../../lib/format";
 import { Plus, Pencil, Trash2, X, CalendarDays, Target } from "lucide-react";
 
 const initialForm = {
@@ -15,10 +16,8 @@ const initialForm = {
 const formatDate = (date) =>
   date ? new Date(date).toISOString().split("T")[0] : "";
 
-const formatAmount = (amount) =>
-  amount == null
-    ? "Not specified"
-    : `₹${Number(amount).toLocaleString("en-IN")}`;
+const formatAmount = (amount, currency = "INR") =>
+  amount == null ? "Not specified" : money(amount, currency);
 
 const statusStyles = {
   DRAFT: "bg-gray-100 text-gray-700",
@@ -29,6 +28,7 @@ const statusStyles = {
 
 export default function NGOInitiativesSection() {
   const [initiatives, setInitiatives] = useState([]);
+  const [currency, setCurrency] = useState("INR");
   const [causes, setCauses] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [editingId, setEditingId] = useState(null);
@@ -64,6 +64,7 @@ export default function NGOInitiativesSection() {
       }
 
       setInitiatives(initiativeResult.data);
+      if (initiativeResult.currency) setCurrency(initiativeResult.currency);
       setCauses(
         causeResult.data.causes.filter((cause) => cause.selected)
       );
@@ -194,13 +195,13 @@ export default function NGOInitiativesSection() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
+      <section className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-[#123B32]">
+            <h2 className="text-lg font-bold text-[#094C3B]">
               Your initiatives
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[#68736D]">
+            <p className="mt-2 text-sm leading-6 text-[#5E6460]">
               Create and manage the projects your organization is working on.
             </p>
           </div>
@@ -209,7 +210,7 @@ export default function NGOInitiativesSection() {
             type="button"
             onClick={openCreateForm}
             disabled={causes.length === 0 || loading}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#123B32] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1B5144] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-[#094C3B] px-5 py-3 text-sm font-semibold text-white hover:bg-[#07372B] disabled:opacity-50"
           >
             <Plus size={17} />
             Add initiative
@@ -223,15 +224,15 @@ export default function NGOInitiativesSection() {
         )}
 
         {loading ? (
-          <p className="mt-8 text-sm text-[#68736D]">
+          <p className="mt-8 text-sm text-[#5E6460]">
             Loading initiatives...
           </p>
         ) : causes.length === 0 ? (
           <div className="mt-6 rounded-xl bg-[#F7F8F5] p-6">
-            <p className="font-semibold text-[#123B32]">
+            <p className="font-semibold text-[#094C3B]">
               Select causes first
             </p>
-            <p className="mt-2 text-sm text-[#68736D]">
+            <p className="mt-2 text-sm text-[#5E6460]">
               You need to select at least one cause before creating an
               initiative.
             </p>
@@ -239,10 +240,10 @@ export default function NGOInitiativesSection() {
         ) : initiatives.length === 0 ? (
           <div className="mt-8 rounded-xl border border-dashed border-[#C9D5CC] p-10 text-center">
             <Target className="mx-auto text-[#789184]" size={32} />
-            <h3 className="mt-3 font-semibold text-[#123B32]">
+            <h3 className="mt-3 font-semibold text-[#094C3B]">
               No initiatives yet
             </h3>
-            <p className="mt-2 text-sm text-[#68736D]">
+            <p className="mt-2 text-sm text-[#5E6460]">
               Start by creating your organization's first initiative.
             </p>
           </div>
@@ -251,14 +252,14 @@ export default function NGOInitiativesSection() {
             {initiatives.map((initiative) => (
               <article
                 key={initiative.id}
-                className="rounded-xl border border-[#E6E9E4] p-5"
+                className="rounded-xl border border-[#E4E6E3] p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="font-bold text-[#123B32]">
+                    <h3 className="font-bold text-[#094C3B]">
                       {initiative.title}
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#B18A43]">
+                    <p className="mt-1 text-xs font-medium text-gold-dark">
                       {initiative.cause?.name || "Cause"}
                     </p>
                   </div>
@@ -273,24 +274,24 @@ export default function NGOInitiativesSection() {
                   </span>
                 </div>
 
-                <p className="mt-4 text-sm leading-6 text-[#68736D]">
+                <p className="mt-4 text-sm leading-6 text-[#5E6460]">
                   {initiative.description}
                 </p>
 
-                <div className="mt-5 grid gap-3 border-t border-[#E6E9E4] pt-4 sm:grid-cols-2">
-                  <div className="flex items-center gap-2 text-sm text-[#34483F]">
+                <div className="mt-5 grid gap-3 border-t border-[#E4E6E3] pt-4 sm:grid-cols-2">
+                  <div className="flex items-center gap-2 text-sm text-[#2A2D2B]">
                     <Target size={16} />
-                    {formatAmount(initiative.targetAmount)}
+                    {formatAmount(initiative.targetAmount, initiative.currency || currency)}
                   </div>
 
-                  <div className="flex items-center gap-2 text-sm text-[#34483F]">
+                  <div className="flex items-center gap-2 text-sm text-[#2A2D2B]">
                     <CalendarDays size={16} />
                     {initiative.startDate
                       ? formatDate(initiative.startDate)
                       : "No start date"}
                   </div>
 
-                  <p className="text-xs text-[#68736D] sm:col-span-2">
+                  <p className="text-xs text-[#5E6460] sm:col-span-2">
                     End date:{" "}
                     {initiative.endDate
                       ? formatDate(initiative.endDate)
@@ -302,7 +303,7 @@ export default function NGOInitiativesSection() {
                   <button
                     type="button"
                     onClick={() => openEditForm(initiative)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#D8E0D9] px-4 py-2 text-sm font-medium text-[#123B32] hover:bg-[#F1F6F2]"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#D9E5DF] px-4 py-2 text-sm font-medium text-[#094C3B] hover:bg-[#F4F6F4]"
                   >
                     <Pencil size={15} />
                     Edit
@@ -312,7 +313,7 @@ export default function NGOInitiativesSection() {
                     type="button"
                     onClick={() => handleDelete(initiative)}
                     disabled={deletingId === initiative.id}
-                    className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-full border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     <Trash2 size={15} />
                     {deletingId === initiative.id ? "Deleting..." : "Delete"}
@@ -325,16 +326,16 @@ export default function NGOInitiativesSection() {
       </section>
 
       {showForm && (
-        <div className="rounded-2xl border border-[#E6E9E4] bg-white p-6">
+        <div className="rounded-2xl border border-[#E4E6E3] bg-white p-6">
           <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#123B32]">
+            <h2 className="text-lg font-bold text-[#094C3B]">
               {editingId ? "Edit initiative" : "Create initiative"}
             </h2>
 
             <button
               type="button"
               onClick={closeForm}
-              className="rounded-lg p-2 text-[#68736D] hover:bg-gray-100"
+              className="rounded-full p-2 text-[#5E6460] hover:bg-gray-100"
             >
               <X size={20} />
             </button>
@@ -342,7 +343,7 @@ export default function NGOInitiativesSection() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="mb-2 block text-sm font-medium text-[#34483F]">
+              <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                 Initiative title
               </label>
               <input
@@ -353,12 +354,12 @@ export default function NGOInitiativesSection() {
                 minLength={3}
                 maxLength={150}
                 placeholder="e.g. Community Education Drive"
-                className="w-full rounded-xl border border-[#D8E0D9] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                className="w-full rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-[#34483F]">
+              <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                 Description
               </label>
               <textarea
@@ -370,13 +371,13 @@ export default function NGOInitiativesSection() {
                 maxLength={5000}
                 rows={4}
                 placeholder="Describe the initiative and its goals..."
-                className="w-full rounded-xl border border-[#D8E0D9] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                className="w-full rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
               />
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                   Associated cause
                 </label>
                 <select
@@ -384,7 +385,7 @@ export default function NGOInitiativesSection() {
                   value={form.causeId}
                   onChange={updateField}
                   required
-                  className="w-full rounded-xl border border-[#D8E0D9] bg-white px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                  className="w-full rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                 >
                   <option value="">Select a cause</option>
                   {causes.map((cause) => (
@@ -396,8 +397,8 @@ export default function NGOInitiativesSection() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
-                  Target amount (₹)
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
+                  Target amount ({currencySymbol(currency)} {currency})
                 </label>
                 <input
                   type="number"
@@ -408,12 +409,12 @@ export default function NGOInitiativesSection() {
                   max="100000000"
                   step="0.01"
                   placeholder="50000"
-                  className="w-full rounded-xl border border-[#D8E0D9] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                  className="w-full rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                 />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                   Start date
                 </label>
                 <input
@@ -421,12 +422,12 @@ export default function NGOInitiativesSection() {
                   name="startDate"
                   value={form.startDate}
                   onChange={updateField}
-                  className="w-full rounded-xl border border-[#D8E0D9] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                  className="w-full rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                 />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                   End date
                 </label>
                 <input
@@ -435,19 +436,19 @@ export default function NGOInitiativesSection() {
                   value={form.endDate}
                   min={form.startDate || undefined}
                   onChange={updateField}
-                  className="w-full rounded-xl border border-[#D8E0D9] px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                  className="w-full rounded-xl border border-[#D9E5DF] px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                 />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#34483F]">
+                <label className="mb-2 block text-sm font-medium text-[#2A2D2B]">
                   Status
                 </label>
                 <select
                   name="status"
                   value={form.status}
                   onChange={updateField}
-                  className="w-full rounded-xl border border-[#D8E0D9] bg-white px-4 py-3 text-sm outline-none focus:border-[#123B32]"
+                  className="w-full rounded-xl border border-[#D9E5DF] bg-white px-4 py-3 text-sm outline-none focus:border-[#094C3B]"
                 >
                   <option value="DRAFT">Draft</option>
                   <option value="ACTIVE">Active</option>
@@ -463,11 +464,11 @@ export default function NGOInitiativesSection() {
               </p>
             )}
 
-            <div className="flex flex-wrap justify-end gap-3 border-t border-[#E6E9E4] pt-5">
+            <div className="flex flex-wrap justify-end gap-3 border-t border-[#E4E6E3] pt-5">
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded-xl border border-[#D8E0D9] px-5 py-3 text-sm font-semibold text-[#34483F]"
+                className="rounded-full border border-[#D9E5DF] px-5 py-3 text-sm font-semibold text-[#2A2D2B]"
               >
                 Cancel
               </button>
@@ -475,7 +476,7 @@ export default function NGOInitiativesSection() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#123B32] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1B5144] disabled:opacity-50"
+                className="rounded-full bg-[#094C3B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#07372B] disabled:opacity-50"
               >
                 {saving
                   ? "Saving..."

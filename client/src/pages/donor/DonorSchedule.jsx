@@ -8,7 +8,7 @@ import "@bryntum/scheduler/svalbard-light.css";
 import { Plus, Pause, Play, XCircle, Zap, CalendarClock, ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 import { get, send } from "../../lib/q";
-import { inrFromAmount, dateTime, title } from "../../lib/format";
+import { inrFromAmount, currencySymbol, dateTime, title } from "../../lib/format";
 import { PageHeader, Section, Notice, Btn, Field, inputClass, Modal, QueryState, Empty } from "../../components/portal/ui";
 import { StatusBadge } from "../../components/grid/cells";
 
@@ -39,6 +39,8 @@ export default function DonorSchedule() {
   const [listStatus, setListStatus] = useState("ALL");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const events = useQuery({ queryKey: ["donor-schedule-events"], queryFn: () => get("/donor/schedules/events"), refetchInterval: 30000 });
+  const wallet = useQuery({ queryKey: ["donor-wallet"], queryFn: () => get("/donor/wallet") });
+  const cur = wallet.data?.currency || "INR";
   const causes = useQuery({ queryKey: ["donor-causes"], queryFn: () => get("/donor/causes") });
   const policy = useQuery({ queryKey: ["donor-policy"], queryFn: () => get("/donor/policy") });
 
@@ -78,8 +80,8 @@ export default function DonorSchedule() {
 
       <Section title="Timeline" description="Each row is a schedule. Click an event to manage it." actions={
         <div className="flex gap-1" role="group" aria-label="Timeline zoom">
-          {PRESETS.map(([id, label]) => <button key={id} onClick={() => { setPreset(id); if (ref.current?.instance) ref.current.instance.viewPreset = id; }} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${preset === id ? "bg-forest text-white" : "border border-border text-forest"}`}>{label}</button>)}
-          <button onClick={() => ref.current?.instance?.scrollToDate(new Date(), { block: "start" })} className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-forest">Today</button>
+          {PRESETS.map(([id, label]) => <button key={id} onClick={() => { setPreset(id); if (ref.current?.instance) ref.current.instance.viewPreset = id; }} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${preset === id ? "bg-forest text-white" : "border border-border text-forest"}`}>{label}</button>)}
+          <button onClick={() => ref.current?.instance?.scrollToDate(new Date(), { block: "start" })} className="rounded-full border border-border px-3 py-1.5 text-sm font-semibold text-forest">Today</button>
         </div>}>
         <QueryState query={events}>{(d) => d.schedules.length === 0 ? (
           <Empty title="No schedules yet" message="Create a recurring monthly gift or a one-time scheduled donation." action={<Btn onClick={() => setForm(blank())}><Plus size={16} /> New schedule</Btn>} />
@@ -107,7 +109,7 @@ export default function DonorSchedule() {
         title="All schedules"
         className="mt-6"
         actions={
-          <button type="button" onClick={() => setShowList((v) => !v)} aria-expanded={showList} className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-forest hover:bg-ivory">
+          <button type="button" onClick={() => setShowList((v) => !v)} aria-expanded={showList} className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-sm font-semibold text-forest hover:bg-ivory">
             {showList ? <ChevronUp size={16} /> : <ChevronDown size={16} />} {showList ? "Hide list" : "Show list"}
           </button>
         }
@@ -126,20 +128,20 @@ export default function DonorSchedule() {
                   <div className="flex flex-wrap gap-1" role="group" aria-label="Time period">
                     {PERIODS.map(([id, label]) => (
                       <button key={id} type="button" aria-pressed={listPeriod === id} onClick={() => { setListPeriod(id); setVisible(PAGE_SIZE); }}
-                        className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${listPeriod === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}>{label}</button>
+                        className={`rounded-full px-3 py-1.5 text-sm font-semibold ${listPeriod === id ? "bg-forest text-white" : "border border-border bg-white text-forest hover:bg-ivory"}`}>{label}</button>
                     ))}
                   </div>
                   <select aria-label="Filter by status" value={listStatus} onChange={(e) => { setListStatus(e.target.value); setVisible(PAGE_SIZE); }} className={`${inputClass} !w-auto`}>
                     {STATUSES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
-                  <span className="text-sm text-[#64716B]">{filtered.length} of {d.schedules.length} schedule(s)</span>
+                  <span className="text-sm text-[#5E6460]">{filtered.length} of {d.schedules.length} schedule(s)</span>
                 </div>
-                {d.schedules.length === 0 ? <p className="text-sm text-[#64716B]">Nothing scheduled.</p>
-                  : filtered.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#64716B]">No schedules match this period and status. Try “All time”.</p>
+                {d.schedules.length === 0 ? <p className="text-sm text-[#5E6460]">Nothing scheduled.</p>
+                  : filtered.length === 0 ? <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-[#5E6460]">No schedules match this period and status. Try “All time”.</p>
                   : (
                     <>
                       <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm">
-                        <thead><tr className="border-b border-border text-xs uppercase text-[#829087]"><th className="py-2 pr-3">Name</th><th className="pr-3">Type</th><th className="pr-3">Amount</th><th className="pr-3">Frequency</th><th className="pr-3">Next run</th><th className="pr-3">Last run</th><th className="pr-3">Budget used</th><th>Status</th></tr></thead>
+                        <thead><tr className="border-b border-border text-xs uppercase text-[#7C827F]"><th className="py-2 pr-3">Name</th><th className="pr-3">Type</th><th className="pr-3">Amount</th><th className="pr-3">Frequency</th><th className="pr-3">Next run</th><th className="pr-3">Last run</th><th className="pr-3">Budget used</th><th>Status</th></tr></thead>
                         <tbody>{shown.map((s) => (
                           <tr key={s.id} className="cursor-pointer border-b border-border/60 hover:bg-ivory" onClick={() => setSelected(s.id)}>
                             <td className="py-3 pr-3 font-semibold text-charcoal">{s.name}</td><td className="pr-3">{title(s.type)}</td><td className="pr-3">{inrFromAmount(s.amount)}</td>
@@ -160,10 +162,10 @@ export default function DonorSchedule() {
 
       <Modal open={Boolean(sel)} onClose={() => setSelected(null)} title={sel?.name ?? "Schedule"}>
         {sel && (<div className="space-y-4 text-sm">
-          <div className="flex items-center gap-2"><StatusBadge value={sel.status} /><span className="text-[#64716B]">{title(sel.type)} · {inrFromAmount(sel.amount)}</span></div>
+          <div className="flex items-center gap-2"><StatusBadge value={sel.status} /><span className="text-[#5E6460]">{title(sel.type)} · {inrFromAmount(sel.amount)}</span></div>
           <p>Next run: <b>{["ACTIVE", "PAUSED"].includes(sel.status) ? dateTime(sel.nextRunAt) : "—"}</b></p>
           {sel.lastError && <Notice tone="error">Last run failed: {sel.lastError}</Notice>}
-          <p className="text-[#64716B]">Runs so far: {sel.runCount} · Spent {inrFromAmount(sel.spent)}{sel.budgetLimit ? ` of ${inrFromAmount(sel.budgetLimit)}` : ""}</p>
+          <p className="text-[#5E6460]">Runs so far: {sel.runCount} · Spent {inrFromAmount(sel.spent)}{sel.budgetLimit ? ` of ${inrFromAmount(sel.budgetLimit)}` : ""}</p>
           <div className="flex flex-wrap gap-2 pt-2">
             {["ACTIVE", "PAUSED"].includes(sel.status) && <Btn variant="outline" onClick={() => openEdit(sel)}><CalendarClock size={16} /> Edit</Btn>}
             {sel.status === "ACTIVE" && <Btn variant="outline" loading={act.isPending} onClick={() => act.mutate({ id: sel.id, action: "pause" })}><Pause size={16} /> Pause</Btn>}
@@ -171,7 +173,7 @@ export default function DonorSchedule() {
             {sel.status === "ACTIVE" && <Btn variant="gold" loading={act.isPending} onClick={() => act.mutate({ id: sel.id, action: "run-now" })}><Zap size={16} /> Run now (demo)</Btn>}
             {["ACTIVE", "PAUSED"].includes(sel.status) && <Btn variant="danger" onClick={() => window.confirm("Cancel this schedule? This cannot be undone.") && act.mutate({ id: sel.id, action: "cancel" })}><XCircle size={16} /> Cancel</Btn>}
           </div>
-          <p className="text-xs text-[#98A19B]">“Run now” goes through the same checks as a scheduled run (authorization, funds, budget, NGO eligibility).</p>
+          <p className="text-xs text-[#979C99]">“Run now” goes through the same checks as a scheduled run (authorization, funds, budget, NGO eligibility).</p>
         </div>)}
       </Modal>
 
@@ -180,17 +182,17 @@ export default function DonorSchedule() {
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(form); }}>
             <div className="sm:col-span-2"><Field label="Name" htmlFor="sn"><input id="sn" required minLength={2} maxLength={80} className={inputClass} value={form.name} onChange={set("name")} placeholder="e.g. Monthly education gift" /></Field></div>
             <Field label="Type" htmlFor="st"><select id="st" className={inputClass} value={form.type} onChange={set("type")}><option value="RECURRING">Recurring</option><option value="ONE_TIME">One-time</option></select></Field>
-            <Field label="Amount per run (₹)" htmlFor="sa"><input id="sa" required inputMode="decimal" className={inputClass} value={form.amount} onChange={set("amount")} /></Field>
+            <Field label={`Amount per run (${currencySymbol(cur)} ${cur})`} htmlFor="sa"><input id="sa" required inputMode="decimal" className={inputClass} value={form.amount} onChange={set("amount")} /></Field>
             {form.type === "RECURRING" && <>
               <Field label="Frequency" htmlFor="sf"><select id="sf" className={inputClass} value={form.frequency} onChange={set("frequency")}><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option><option value="QUARTERLY">Quarterly</option><option value="YEARLY">Yearly</option><option value="CUSTOM">Custom interval</option></select></Field>
               {form.frequency === "CUSTOM" && <Field label="Every N days" htmlFor="si"><input id="si" type="number" min="1" max="365" required className={inputClass} value={form.intervalDays} onChange={set("intervalDays")} /></Field>}
             </>}
             <Field label={form.type === "ONE_TIME" ? "Date & time" : "Start date & time"} htmlFor="sd"><input id="sd" type="datetime-local" required className={inputClass} value={form.startDate} onChange={set("startDate")} /></Field>
             {form.type === "RECURRING" && <Field label="End date (optional)" htmlFor="se"><input id="se" type="datetime-local" className={inputClass} value={form.endDate} onChange={set("endDate")} /></Field>}
-            <Field label="Total budget for this schedule (₹, optional)" htmlFor="sb" hint="Stops once reached"><input id="sb" inputMode="decimal" className={inputClass} value={form.budgetLimit} onChange={set("budgetLimit")} /></Field>
+            <Field label={`Total budget for this schedule (${currencySymbol(cur)} ${cur}, optional)`} htmlFor="sb" hint="Stops once reached"><input id="sb" inputMode="decimal" className={inputClass} value={form.budgetLimit} onChange={set("budgetLimit")} /></Field>
             <fieldset className="sm:col-span-2"><legend className="mb-1 text-sm font-semibold">Limit to causes (optional)</legend>
               <div className="flex flex-wrap gap-3">{causes.data?.map((c) => <label key={c.id} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={form.causeIds.includes(c.id)} onChange={() => setForm((f) => ({ ...f, causeIds: f.causeIds.includes(c.id) ? f.causeIds.filter((x) => x !== c.id) : [...f.causeIds, c.id] }))} />{c.name}</label>)}</div>
-              <p className="mt-1 text-xs text-[#829087]">A schedule can only narrow, never widen, what your authorization allows.</p></fieldset>
+              <p className="mt-1 text-xs text-[#7C827F]">A schedule can only narrow, never widen, what your authorization allows.</p></fieldset>
             <div className="flex justify-end gap-2 sm:col-span-2"><Btn variant="outline" onClick={() => setForm(null)}>Close</Btn><Btn type="submit" loading={save.isPending}>{form.id ? "Save changes" : "Create schedule"}</Btn></div>
           </form>)}
       </Modal>
